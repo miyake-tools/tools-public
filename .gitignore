@@ -1,0 +1,15 @@
+# 個人の設定・履歴・データは公開しない
+*.json
+!FireFox_*/manifest.json
+*.bak*
+*.log
+*.csv
+*.txt
+!*/README.txt
+*.dat
+*.db
+*.pid
+*.lnk
+__pycache__/
+logs/
+clipboard/

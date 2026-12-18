@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Close Tabs Menu",
+  "version": "1.0.0",
+  "description": "タブの右クリックメニューから、右側・左側・その他のタブをまとめて閉じます。",
+  "icons": {
+    "48": "icon.svg",
+    "96": "icon.svg"
+  },
+  "permissions": ["menus"],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "close-tabs-menu@local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  }
+}

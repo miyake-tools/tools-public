@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <style>
+    body { font: 14px system-ui, sans-serif; margin: 0; padding: 14px 16px; width: 230px; }
+    h1 { font-size: 15px; margin: 0 0 12px; }
+    label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0; }
+    input[type="number"] { width: 60px; }
+    .note { color: #666; font-size: 12px; margin-top: 10px; }
+  </style>
+</head>
+<body>
+  <h1>X Auto Scroll</h1>
+  <label>
+    自動スクロール
+    <input type="checkbox" id="enabled">
+  </label>
+  <label>
+    終了後の待ち時間（秒）
+    <input type="number" id="delaySec" min="0" max="30" step="0.5">
+  </label>
+  <label>
+    音声をONにする
+    <input type="checkbox" id="unmute">
+  </label>
+  <p class="note">動画の再生が終わると、動画のない投稿を飛ばして次の動画へスクロールします。</p>
+  <script src="popup.js"></script>
+</body>
+</html>

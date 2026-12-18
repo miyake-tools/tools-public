@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Copy Tab Title",
+  "version": "1.0.0",
+  "description": "タブの右クリックメニューから、タブのタイトルをクリップボードにコピーします。",
+  "icons": {
+    "48": "icon.svg",
+    "96": "icon.svg"
+  },
+  "permissions": ["menus", "tabs", "clipboardWrite"],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "copy-tab-title@local",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  }
+}

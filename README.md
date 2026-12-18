@@ -1,0 +1,25 @@
+# tools-public
+
+Windows で使う、自作の小さなツール集です（Python / tkinter・バッチ・PowerShell・Firefox アドイン）。
+
+## 使い方
+
+1. 右上の緑の［Code］→［Download ZIP］でダウンロードし、ZIP を展開します。
+2. Python のツール（`.pyw` / `.py`）は、Windows に Python 3 を入れてから、ファイルをダブルクリックして起動します。
+   足りない部品があるときは、エラーに出た名前を `pip install 名前` で入れます。
+3. バッチ（`.bat`）は、ダブルクリックで動きます。
+
+設定ファイル（`*_settings.json` など）は入れていません。初めて起動したときに、ツールが自分で作ります。
+フォルダの場所が決め打ちになっているツールは、ほかの PC ではパスを直さないと動かないことがあります。
+
+## 中身
+
+ツールごとに 1 つのフォルダです。各ツールの説明と変更の履歴は、ファイルの先頭に書いてあります。
+
+- Python のツール：BarcodeMaker、BarcodeReader、Calendar、ClipHistory、DBcnv、Finder、FolderSync、FolderZip、icoMaker、KabuChk、Launcher、MotionX、mp3editor、mp3maker、myPaint、NewerCopy、Open_PDF、PcSoundRec、pdf_converter、PicLite、PicOne、PromptMaker、Rename、set_artist_folder、Sinjuku、TaskManager、TaskSchd、TODAY、VideoDownload、VideoEditor、VideoMerger、Watch、YafuokuChk
+- バッチ・PowerShell：GitHubSync、PATH_COPY、PATH_GET、reset_vdh_Chrome、Reset_vdh_Edge、reset_vdh_FireFox、ゴミ箱を空にする、アイコンキャッシュを削除
+- Firefox のアドイン：FireFox_*（`-dist` のフォルダは配布用の .xpi。FireFox_addon-installer は署名用のスクリプト）
+
+## ライセンス
+
+MIT License（[LICENSE](LICENSE)）
