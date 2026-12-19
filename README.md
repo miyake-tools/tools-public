@@ -7,6 +7,7 @@ Windows で使う、自作の小さなツール集です（Python / tkinter・�
 1. 右上の緑の［Code］→［Download ZIP］でダウンロードし、ZIP を展開します。
 2. Python のツール（`.pyw` / `.py`）は、Windows に Python 3 を入れてから、ファイルをダブルクリックして起動します。
    足りない部品があるときは、エラーに出た名前を `pip install 名前` で入れます。
+   ClipHistory には exe（`ClipHistory.exe`）も入れています。こちらは Python を入れなくても、ダブルクリックで動きます。
 3. バッチ（`.bat`）は、ダブルクリックで動きます。
 
 ### 1 つのツールだけ取るとき
