@@ -77,6 +77,24 @@ LEGACY_APP_NAMES = ["ClipboardPlus"]
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
+def _app_dir():
+    """ツール本体のあるフォルダ。exe化時は exe のフォルダ（__file__ は一時展開先を指すため使わない）。"""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def _lnk_ext():
+    """スタートアップ用ショートカット名に付ける拡張子（exe実行時は .exe、.pyw実行時は .pyw）。"""
+    return ".exe" if getattr(sys, "frozen", False) else ".pyw"
+
+
+def _other_lnk_path():
+    """もう一方の起動方法（.pyw ⇔ .exe）で作ったスタートアップ用ショートカットのパス。"""
+    other = ".pyw" if _lnk_ext() == ".exe" else ".exe"
+    return os.path.join(startup_folder(), f"{APP_NAME}{other}.lnk")
+
+
 def lnk_name():
     """
     スタートアップ用ショートカットのファイル名。
@@ -87,8 +105,7 @@ def lnk_name():
     一目で分かるようにするため）。APP_NAMEを都度参照するので、呼び出し元が
     startup.APP_NAME を書き換えた後に呼べば常に最新の名前になる。
     """
-    ext = os.path.splitext(launcher_exe_path())[1] if os.path.exists(launcher_exe_path()) else ".pyw"
-    return f"{APP_NAME}{ext}.lnk"
+    return f"{APP_NAME}{_lnk_ext()}.lnk"
 
 
 def app_user_model_id():
@@ -179,8 +196,7 @@ _pythonw_path = pythonw_path
 
 def entry_script_path():
     """ショートカット・スタートアップから起動する際のエントリースクリプト。"""
-    this_dir = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(this_dir, f"{APP_NAME}.pyw")
+    return os.path.join(_app_dir(), f"{APP_NAME}.pyw")
 
 
 def launcher_exe_path():
@@ -191,8 +207,12 @@ def launcher_exe_path():
     APP_NAMEで表示される（一覧の名前は起動対象EXEのバージョン情報から
     取られるため）。
     """
-    this_dir = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(this_dir, f"{APP_NAME}.exe")
+    # v2.0.4：exe化（PyInstaller）したときは実行中の exe 自身を起動対象にする。
+    # .pyw で動かしているときは、同じフォルダに exe があっても .pyw を登録する
+    # （起動中の方法とショートカットの中身を一致させるため）。
+    if getattr(sys, "frozen", False):
+        return sys.executable
+    return ""
 
 
 def startup_folder():
@@ -288,7 +308,7 @@ def create_shortcut(target_dir=None, shortcut_name=None, extra_args=""):
         _shortcut_log("エラー: Windows以外のプラットフォームで呼ばれました")
         raise RuntimeError("このスクリプトはWindows専用です。")
 
-    this_dir = os.path.dirname(os.path.abspath(__file__))
+    this_dir = _app_dir()
     icon_path = os.path.join(this_dir, "icon.ico")
 
     launcher_exe = launcher_exe_path()
@@ -735,7 +755,11 @@ def _remove_stamp():
 
 def is_registered():
     """スタートアップに登録されているか（新方式・旧方式のどちらかでもTrue）"""
-    return os.path.exists(startup_lnk_path()) or _is_registered_in_registry()
+    return (
+        os.path.exists(startup_lnk_path())
+        or os.path.exists(_other_lnk_path())
+        or _is_registered_in_registry()
+    )
 
 
 def register(minimized=True):
@@ -774,12 +798,12 @@ def register(minimized=True):
 
 def unregister():
     """スタートアップ登録を解除する（新方式・旧方式の両方を掃除する）"""
-    try:
-        lnk = startup_lnk_path()
-        if os.path.exists(lnk):
-            os.remove(lnk)
-    except OSError:
-        pass
+    for lnk in (startup_lnk_path(), _other_lnk_path()):
+        try:
+            if os.path.exists(lnk):
+                os.remove(lnk)
+        except OSError:
+            pass
     _unregister_from_registry()
     _remove_stamp()
 
@@ -849,6 +873,27 @@ def refresh_registration_if_needed(minimized=True):
 
     lnk_exists = os.path.exists(startup_lnk_path())
     registry_exists = _is_registered_in_registry()
+    other_exists = os.path.exists(_other_lnk_path())
+
+    if other_exists:
+        # v2.0.4：もう一方の起動方法（.pyw ⇔ .exe）で登録されていた場合は、
+        # 今動いている方法へ登録を移す（両方残ると2つ起動しようとするため）。
+        if not lnk_exists:
+            try:
+                create_shortcut(
+                    target_dir=startup_folder(),
+                    shortcut_name=lnk_name(),
+                    extra_args=_startup_args(minimized),
+                )
+                _write_stamp(minimized)
+                lnk_exists = True
+            except Exception as e:
+                print(f"[警告] スタートアップ登録の移行に失敗: {e}")
+                return
+        try:
+            os.remove(_other_lnk_path())
+        except OSError:
+            pass
 
     if not lnk_exists and not registry_exists:
         return  # 未登録（スタートアップOFF）なら何もしない

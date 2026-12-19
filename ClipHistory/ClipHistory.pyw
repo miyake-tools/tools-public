@@ -1,4 +1,12 @@
 """
+ClipHistory  v2.0.4  2026/12/19_09:20:52
+  - exe化（PyInstaller）に対応した。ClipHistory.exe で動かしたときは、スタートアップに
+    exe 自身を「ClipHistory.exe.lnk」で登録する。.pyw ⇔ .exe のもう一方で登録済みなら、
+    起動したときに今の起動方法へ登録を移す（2つ起動しないように）。
+  - exe で動かしたときは、ライブラリの自動インストールをしない（exe に入っているため）。
+  - icon.ico が exe の横に無いときは、exe に入れたアイコンを使う。
+  - exe の作り方：同じフォルダの build_exe.bat を実行する。
+
 ClipHistory  v2.0.3  2026/12/19_07:30:19
   - 一覧のサムネイルを大きくした（48×48 → 横120×縦56 の枠。行の高さも 52 → 64）。
     サムネイルは大きく作り直し、新しいフォルダ（.thumbs_240）に保存する。
@@ -138,6 +146,9 @@ BROWSER_SEARCH_STATE_PATH = os.path.join(
     BASE_DIR, f"{APP_NAME}_browser_search_state.json"
 )
 ICON_PATH = os.path.join(BASE_DIR, "icon.ico")
+if not os.path.exists(ICON_PATH) and getattr(sys, "_MEIPASS", None):
+    # exe の横に icon.ico が無いときは、exe に入れたアイコンを使う
+    ICON_PATH = os.path.join(sys._MEIPASS, "icon.ico")
 
 
 def _migrate_legacy_app_dir():

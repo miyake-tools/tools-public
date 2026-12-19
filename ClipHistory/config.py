@@ -12,7 +12,7 @@ config.py
 import json
 import os
 
-VERSION = "2.0.3"
+VERSION = "2.0.4"
 
 DEFAULT_CONFIG = {
     # True: 選択したら自動でCtrl+Vを送って貼り付ける / False: クリップボードにコピーするだけ

@@ -35,6 +35,10 @@ def ensure_dependencies(auto_install=True):
     必要なライブラリが揃っているか確認し、足りなければインストールする。
     戻り値: 追加でインストールしたパッケージ名のリスト
     """
+    if getattr(sys, "frozen", False):
+        # exe化（PyInstaller）したときはライブラリが exe に入っているので何もしない
+        # （sys.executable が exe 自身になり、pip は使えないため）。
+        return []
     missing = [
         pip_name
         for module_name, pip_name in REQUIRED_PACKAGES
