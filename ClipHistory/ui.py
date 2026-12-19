@@ -112,6 +112,129 @@ def new_dialog(parent, title, icon_path=None):
     return dlg
 
 
+_OPEN_MODALS = []  # 開いている確認・お知らせダイアログ（前面へ出し直すため）
+
+
+def _usable_owner(owner):
+    """ダイアログの持ち主にできる、画面に出ているウィンドウを返す（無ければ None）。"""
+    try:
+        if owner is not None and owner.winfo_exists() and owner.winfo_viewable() \
+                and owner.state() != "iconic":
+            return owner
+    except Exception:
+        pass
+    return None
+
+
+def _center_on(dlg, owner):
+    """dlg を owner の中央に置く。owner が画面に出ていなければ画面の中央に置く。"""
+    dlg.update_idletasks()
+    w, h = dlg.winfo_reqwidth(), dlg.winfo_reqheight()
+    if owner is not None:
+        px, py = owner.winfo_rootx(), owner.winfo_rooty()
+        pw, ph = owner.winfo_width(), owner.winfo_height()
+    else:
+        px, py = 0, 0
+        pw, ph = dlg.winfo_screenwidth(), dlg.winfo_screenheight()
+    dlg.geometry(f"+{px + max(0, (pw - w) // 2)}+{py + max(0, (ph - h) // 2)}")
+
+
+def lift_open_modals():
+    """開いている確認・お知らせダイアログを最前面へ出し直す。
+    戻り値: 開いているダイアログがあったか（True のときは、そちらへの返事待ち）。"""
+    alive = [d for d in _OPEN_MODALS if d.winfo_exists()]
+    _OPEN_MODALS[:] = alive
+    if not alive:
+        return False
+    dlg = alive[-1]
+    try:
+        dlg.deiconify()
+        dlg.attributes("-topmost", True)
+        dlg.lift()
+        dlg.focus_force()
+    except Exception:
+        pass
+    return True
+
+
+def _modal_dialog(owner, title, message, icon_path, buttons, is_error=False):
+    """
+    確認・お知らせ用の小さなダイアログ（返事があるまで待つ）。
+
+    以前は tkinter.messagebox を使っていたが、ポップアップ本体が「常に最前面」の
+    ため、Windows 標準の確認画面がその裏へ隠れて見えなくなることがあった。
+    返事待ちの間はポップアップの ✕ も効かないので、「✕ を押しても閉じない」
+    ように見えていた。自前のダイアログにして、必ず最前面・持ち主の中央に出す。
+
+    buttons: [(表示, 戻り値, 色, ホバー色), ...]。最初が Enter、最後が Esc・✕。
+    """
+    parent = _usable_owner(owner)
+    if parent is not None:
+        dlg = new_dialog(parent, title, icon_path)
+    else:
+        # 持ち主が非表示・最小化のときに transient にすると、ダイアログまで隠れてしまう。
+        # アプリの root に属させ、transient にはしない（最前面だけで見えるようにする）。
+        dlg = ctk.CTkToplevel(owner._root())
+        dlg.title(title)
+        if icon_path:
+            dlg.after(250, lambda: dlg.winfo_exists() and dlg.iconbitmap(icon_path))
+    dlg.resizable(False, False)
+    dlg.attributes("-topmost", True)
+    c = palette()
+    ctk.CTkLabel(
+        dlg, text=message, justify="left", wraplength=420,
+        text_color=c["error"] if is_error else None,
+    ).pack(padx=22, pady=(20, 14))
+
+    result = {"value": buttons[-1][1]}
+
+    def _answer(value):
+        result["value"] = value
+        dlg.destroy()
+
+    row = ctk.CTkFrame(dlg, fg_color="transparent")
+    row.pack(pady=(0, 16))
+    for label, value, color, hover in buttons:
+        ctk.CTkButton(
+            row, text=label, width=100, fg_color=color, hover_color=hover,
+            command=lambda v=value: _answer(v),
+        ).pack(side="left", padx=6)
+
+    dlg.protocol("WM_DELETE_WINDOW", lambda: _answer(buttons[-1][1]))
+    dlg.bind("<Escape>", lambda e: _answer(buttons[-1][1]))
+    dlg.bind("<Return>", lambda e: _answer(buttons[0][1]))
+
+    _center_on(dlg, parent)
+    _OPEN_MODALS.append(dlg)
+    dlg.lift()
+    # CTkToplevel は作った直後に一度隠して出し直すため、少し後にも前面・フォーカスを当てる
+    for delay in (150, 400):
+        dlg.after(delay, lambda: dlg.winfo_exists() and (dlg.lift(), dlg.focus_force()))
+    dlg.after(10, lambda: dlg.winfo_exists() and dlg.grab_set())
+    dlg.wait_window()
+    if dlg in _OPEN_MODALS:
+        _OPEN_MODALS.remove(dlg)
+    if _usable_owner(parent) is not None:
+        try:
+            parent.focus_force()   # 返事のあとはキー操作を持ち主へ戻す
+        except Exception:
+            pass
+    return result["value"]
+
+
+def confirm(owner, title, message, icon_path=None):
+    """「はい／いいえ」の確認。はいなら True。"""
+    return _modal_dialog(owner, title, message, icon_path, [
+        ("はい", True, None, None),
+        ("いいえ", False, GRAY, GRAY_HOVER),
+    ])
+
+
+def alert(owner, title, message, icon_path=None, is_error=False):
+    """OK だけのお知らせ（エラー表示など）。"""
+    _modal_dialog(owner, title, message, icon_path, [("OK", None, None, None)], is_error)
+
+
 def apply_frame_icon(win, icon_path):
     """タイトルバー・タスクバーを持つ「外側」のフレームへ WM_SETICON でアイコンを送る
     （D:\\TOOLS\\CLAUDE.md「タスクバーアイコン表示の標準方式」2.）。"""
@@ -560,6 +683,8 @@ class ClipboardPopup:
             self.win.attributes("-topmost", True)
             self.win.lift()
             self.win.focus_force()
+            # 確認ダイアログの返事待ちなら、ポップアップの裏に隠さずそちらを前に出す
+            self.win.after(50, lift_open_modals)
             return
 
         self.colors = palette()
@@ -795,6 +920,8 @@ class ClipboardPopup:
         ⚙設定の「タイトルバーの閉じるボタン（X）の挙動」（close_button_behavior）
         の値に従って分岐する（D:\\TOOLS\\CLAUDE.md の標準仕様）。
         """
+        if lift_open_modals():
+            return  # 確認ダイアログの返事待ち。閉じずに、確認を前面へ出して知らせる
         behavior = self.config.get("close_button_behavior", "tray")
         if behavior == "tray":
             self._close()
@@ -1029,18 +1156,16 @@ class ClipboardPopup:
         「履歴をすべて削除」ボタン用。履歴をすべて削除する。
         履歴とピン留めは別テーブルで独立しているため、ピン留めは一切影響を受けない。
         """
-        from tkinter import messagebox
-
         count = self.store.count_history()
         if count == 0:
             self._flash_hint("削除できる履歴がありません")
             return
 
-        if not messagebox.askyesno(
-            "確認",
+        if not confirm(
+            self.win, "確認",
             f"履歴を{count}件すべて削除します（ピン留めは削除されません）。\n"
             "この操作は取り消せません。よろしいですか？",
-            parent=self.win,
+            self.icon_path,
         ):
             return
 
@@ -1053,19 +1178,17 @@ class ClipboardPopup:
         「画像のみ削除」ボタン用。履歴タブに含まれる画像アイテムだけを
         すべて削除する。テキストの履歴・ピン留めは一切影響を受けない。
         """
-        from tkinter import messagebox
-
         count = self.store.count_images()
         if count == 0:
             self._flash_hint("削除できる画像がありません")
             return
 
-        if not messagebox.askyesno(
-            "確認",
+        if not confirm(
+            self.win, "確認",
             f"履歴内の画像を{count}件すべて削除します"
             "（テキスト履歴・ピン留めは削除されません）。\n"
             "この操作は取り消せません。よろしいですか？",
-            parent=self.win,
+            self.icon_path,
         ):
             return
 
@@ -1128,9 +1251,7 @@ class ClipboardPopup:
         def do_save():
             new_text = text_box.get("1.0", "end-1c")
             if new_text.strip() == "":
-                from tkinter import messagebox
-
-                messagebox.showwarning("確認", "内容が空です。", parent=dialog)
+                alert(dialog, "確認", "内容が空です。", self.icon_path)
                 return
             if is_pinned:
                 self.store.edit_pinned_item(entry_id, new_text)
@@ -1345,15 +1466,11 @@ class ClipboardPopup:
         未登録の場合のみ、PC起動時の挙動（タスクトレイ格納/GUI表示）を選ばせる
         サブGUIを出してから登録する。
         """
-        from tkinter import messagebox
-
         if startup.is_registered():
             try:
                 startup.unregister()
             except Exception as e:
-                messagebox.showerror(
-                    "スタートアップ登録エラー", str(e), parent=self.win
-                )
+                alert(self.win, "スタートアップ登録エラー", str(e), self.icon_path, is_error=True)
             self._startup_registered_state = startup.is_registered()
             self._update_startup_btn()
             return
@@ -1369,9 +1486,7 @@ class ClipboardPopup:
         try:
             startup.register(minimized)
         except Exception as e:
-            messagebox.showerror(
-                "スタートアップ登録エラー", str(e), parent=self.win
-            )
+            alert(self.win, "スタートアップ登録エラー", str(e), self.icon_path, is_error=True)
         self._startup_registered_state = startup.is_registered()
         self._update_startup_btn()
 
@@ -1447,13 +1562,11 @@ class ClipboardPopup:
         タスクトレイ常駐・クリップボード監視・ホットキーを含めてアプリ全体を
         終了する（ClipHistory.pywのApp._quitと同等の完全終了）。
         """
-        from tkinter import messagebox
-
-        if not messagebox.askyesno(
-            "確認",
-            "ClipHistoryを完全に終了します（タスクトレイの常駐も終了します）。\n"
+        if not confirm(
+            self.win, "確認",
+            f"{self.app_name}を完全に終了します（タスクトレイの常駐も終了します）。\n"
             "よろしいですか？",
-            parent=self.win,
+            self.icon_path,
         ):
             return
 
@@ -1476,13 +1589,11 @@ class ClipboardPopup:
         （設定変更を反映させたい場合や、動作がおかしくなった場合の
         　手軽な立て直し手段として使う）
         """
-        from tkinter import messagebox
-
-        if not messagebox.askyesno(
-            "確認",
-            "ClipHistoryを再起動します（一度終了してから起動し直します）。\n"
+        if not confirm(
+            self.win, "確認",
+            f"{self.app_name}を再起動します（一度終了してから起動し直します）。\n"
             "よろしいですか？",
-            parent=self.win,
+            self.icon_path,
         ):
             return
 

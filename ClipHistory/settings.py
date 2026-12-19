@@ -10,7 +10,6 @@ settings.py
 
 import os
 import tkinter as tk
-from tkinter import messagebox
 
 import customtkinter as ctk
 
@@ -19,7 +18,7 @@ from config import VERSION
 import startup
 from ui import (
     GRAY, GRAY_HOVER, GREEN, GREEN_HOVER, apply_frame_icon, bold_font, match_tk_scaling,
-    new_dialog, palette,
+    alert, new_dialog, palette,
 )
 
 # Tkinterのイベントで送られてくる修飾キーのkeysymを、
@@ -334,16 +333,12 @@ class SettingsWindow:
         """
         startup_dir = startup.startup_folder()
         if not startup_dir or not os.path.isdir(startup_dir):
-            messagebox.showwarning(
-                "エラー", "スタートアップフォルダを取得できませんでした。", parent=self.win
-            )
+            self._show_dialog("スタートアップフォルダを取得できませんでした。", is_error=True)
             return
         try:
             os.startfile(startup_dir)
         except Exception as e:
-            messagebox.showerror(
-                "エラー", f"スタートアップフォルダを開けませんでした:\n{e}", parent=self.win
-            )
+            self._show_dialog(f"スタートアップフォルダを開けませんでした:\n{e}", is_error=True)
 
     def _show_dialog(self, message, is_error=False):
         """
@@ -357,37 +352,7 @@ class SettingsWindow:
         行うことで、常に見える状態で表示する。
         """
         owner = self.win if (self.win is not None and self.win.winfo_exists()) else self.root
-
-        dlg = new_dialog(owner, self.app_name, self.icon_path)
-        dlg.resizable(False, False)
-
-        c = palette()
-        ctk.CTkLabel(
-            dlg, text=message, justify="left", wraplength=380,
-            text_color=c["error"] if is_error else None,
-        ).pack(padx=20, pady=(20, 12))
-        ctk.CTkButton(dlg, text="OK", width=100, command=dlg.destroy).pack(pady=(0, 16))
-
-        # owner（設定画面、または設定画面が無ければApp本体のroot）を基準に
-        # 中央配置する。winfo_screenwidth/heightは常にプライマリモニター基準に
-        # なるため使わない（マルチモニター対応。settings.pyの_center_window参照）。
-        dlg.update_idletasks()
-        w = dlg.winfo_reqwidth()
-        h = dlg.winfo_reqheight()
-        px, py = owner.winfo_rootx(), owner.winfo_rooty()
-        pw, ph = owner.winfo_width(), owner.winfo_height()
-        x = px + max(0, (pw - w) // 2)
-        y = py + max(0, (ph - h) // 2)
-        dlg.geometry(f"+{x}+{y}")
-
-        dlg.attributes("-topmost", True)
-        dlg.transient(owner)
-        dlg.bind("<Escape>", lambda e: dlg.destroy())
-        dlg.bind("<Return>", lambda e: dlg.destroy())
-        dlg.after(10, dlg.grab_set)
-        dlg.lift()
-        dlg.focus_force()
-        dlg.wait_window()
+        alert(owner, self.app_name, message, self.icon_path, is_error=is_error)
 
     # ---------------- ホットキーのキャプチャ ----------------
 
