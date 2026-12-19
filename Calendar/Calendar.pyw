@@ -1,4 +1,16 @@
 """
+Calendar  v2.2.1  2026/12/20_00:53:17
+  - 日付を右クリックしてもメニューが出ないことがあったのを直した。日付の数字や ◆ の
+    文字ラベルは customtkinter が後から作り直すため、右クリックが付いていなかった。
+    描き直すたびに日付マスの中の部品すべてへ右クリックを付け直す。
+  - 右クリック時は予定ポップアップ（常に最前面）を先に閉じ、メニューが裏に隠れないようにした。
+    ポップアップの上で右クリックしても、その日のメニューが出る。
+
+Calendar  v2.2.0  2026/12/19_23:43:57
+  - 📋予定一覧に Google カレンダーの予定（今日から3か月分）も出すようにした。
+    開くと足りない月を読み込み（読み込み中はその旨を表示）、このアプリの予定と
+    日付順に並べる。Google の予定は ◆ 付きで、クリックでコピー（削除はできない）。
+
 Calendar  v2.1.0  2026/12/19_17:19:13
   - Google カレンダーの予定を表示できるようにした（読むだけ。Google 側は書き換えない）。
     ⚙設定の「🔗 Google カレンダーにつなぐ」でブラウザから一度ログインすると、
@@ -59,7 +71,7 @@ from datetime import date, datetime
 # =========================================================
 # バージョン
 # =========================================================
-APP_VERSION = '2.1.0'
+APP_VERSION = '2.2.1'
 
 # =========================================================
 # トレイ格納機能に必要な外部ライブラリの自動インストール
@@ -693,6 +705,15 @@ class _TaskbarWatcherThread:
             pass
 
 
+def _all_children(widget):
+    """widget の中にある部品をすべて（孫以下も）返す。"""
+    found = []
+    for child in widget.winfo_children():
+        found.append(child)
+        found.extend(_all_children(child))
+    return found
+
+
 def _current_monitor_rect(widget):
     """widget が表示されているモニターの作業領域 (left, top, right, bottom) を返す。
     winfo_screenwidth/height は常にプライマリモニターの解像度を返すため、
@@ -738,6 +759,8 @@ GCAL_LOGIN_WAIT_SEC = 300          # ブラウザでのログインを待つ上�
 GCAL_REFRESH_MS = 5 * 60 * 1000    # 表示中の月を読み直す間隔（5分）
 GCAL_TIMEOUT_SEC = 20              # 通信1回の待ち時間の上限
 GCAL_MARK = '◆'                    # Google カレンダーの予定の印
+GCAL_LIST_MONTHS = 3               # 📋予定一覧に出す Google の予定の期間（今日から何か月分）
+GCAL_LIST_POLL_MS = 300            # 予定一覧が読み込み終わりを確かめる間隔
 
 
 class GCalError(Exception):
@@ -1808,7 +1831,16 @@ class CalendarApp:
                 day = cal[r][c]
                 self._cell_data[(r, c)] = (y, m, day) if day else None
                 self._render_cell(self.cells[r][c], y, m, day, c)
+                self._bind_cell_right_click(self.cells[r][c], r, c)
         self._gcal_request(y, m)   # Google カレンダーの予定（まだ読んでいない月だけ読む）
+
+    def _bind_cell_right_click(self, btn, r, c):
+        """日付マスの中の部品すべてに右クリックを付け直す。
+        CTkButton は文字が空→ありに変わると中の文字ラベルを作り直すため、作成時に
+        付けた右クリックは新しいラベルに付いていない（数字や ◆ の上で右クリックしても
+        メニューが出なかった原因）。描き直すたびに付け直して、どこを押しても出るようにする。"""
+        for w in _all_children(btn):
+            w.bind('<Button-3>', lambda e, ri=r, ci=c: self._on_right_click(e, ri, ci))
 
     def _render_cell(self, btn, y, m, day, col):
         """1マス分の表示（今日＝青、選択中＝薄い青、日曜・祝日＝赤字、土曜＝青字）。"""
@@ -1991,6 +2023,10 @@ class CalendarApp:
             tk.Label(frame, text='予定はありません', bg=surface, fg=muted,
                      font=self._tk_font(10), anchor='w').pack(anchor='w', pady=(4, 0))
 
+        # ポップアップの上で右クリックしても、その日のメニューを出す
+        for w in [win] + _all_children(win):
+            w.bind('<Button-3>', lambda e: self._show_day_menu(e, y, m, d))
+
         win.update_idletasks()
         self._place_popup(win, anchor)
         # Windows 環境では topmost 属性が生成直後に反映されないことがあるため、
@@ -2074,9 +2110,14 @@ class CalendarApp:
         data = self._cell_data.get((r, c))
         if not data:
             return
-        y, m, d = data
+        self._show_day_menu(event, *data)
 
+    def _show_day_menu(self, event, y, m, d):
+        """その日の右クリックメニュー（予定を入力・日付をコピー）を出す。
+        予定ポップアップは常に最前面のため、残っているとメニューがその裏に隠れて
+        「出ない」ように見える。先にポップアップを閉じてからメニューを出す。"""
         self._cancel_tooltip()
+        self._close_click_popup()
         self.selected = (y, m, d)
         self._render()
 
@@ -2323,14 +2364,20 @@ class CalendarApp:
         body = ctk.CTkFrame(win, fg_color='transparent')
         body.pack(fill='both', expand=True, padx=16, pady=14)
         ctk.CTkLabel(body, text='📋 登録されている予定', font=ui_font(15, True), anchor='w').pack(fill='x', pady=(0, 6))
-        ctk.CTkLabel(body, text='日付をクリックでその月へ移動／予定をクリックでコピー',
-                     text_color=MUTED, anchor='w').pack(fill='x', pady=(0, 6))
+        hint = '日付をクリックでその月へ移動／予定をクリックでコピー'
+        if self._gcal_active():
+            hint += f'\n{GCAL_MARK} は Google カレンダーの予定（今日から{GCAL_LIST_MONTHS}か月分・削除不可）'
+        ctk.CTkLabel(body, text=hint, text_color=MUTED, anchor='w', justify='left').pack(fill='x', pady=(0, 6))
 
         list_holder = ctk.CTkScrollableFrame(body, width=400, height=380, corner_radius=8)
         list_holder.pack(fill='both', expand=True)
         status_var = tk.StringVar(value='')
         ctk.CTkLabel(body, textvariable=status_var, text_color=TOAST_GREEN, font=ui_font(12),
                      height=20, anchor='w').pack(fill='x', pady=(4, 0))
+
+        months = self._gcal_list_months()
+        for y, m in months:
+            self._gcal_request(y, m)
 
         def jump_to(y, m):
             self.cur_year = y
@@ -2341,15 +2388,30 @@ class CalendarApp:
         def build_list():
             for w in list_holder.winfo_children():
                 w.destroy()
-            keys = sorted(self.events.keys())
-            if not keys:
+            loading = any(ym in self._gcal_inflight for ym in months)
+            if loading:
+                ctk.CTkLabel(list_holder, text=f'{GCAL_MARK} Google カレンダーの予定を読み込み中…',
+                             text_color=MUTED, anchor='w').pack(fill='x', padx=8, pady=(8, 0))
+            keys = sorted(set(self.events.keys()) | set(self._gcal_list_events().keys()))
+            if not keys and not loading:
                 ctk.CTkLabel(list_holder, text='登録されている予定はありません', text_color=MUTED,
                              anchor='w').pack(fill='x', padx=8, pady=12)
                 return
             for key in keys:
                 self._event_list_day(list_holder, key, jump_to, build_list, status_var, win)
 
+        def wait_gcal():
+            """読み込み中の月があれば、終わったところで一覧を作り直す。"""
+            if not win.winfo_exists():
+                return
+            if any(ym in self._gcal_inflight for ym in months):
+                win.after(GCAL_LIST_POLL_MS, wait_gcal)
+            else:
+                build_list()
+
         build_list()
+        if any(ym in self._gcal_inflight for ym in months):
+            win.after(GCAL_LIST_POLL_MS, wait_gcal)
         ctk.CTkButton(body, text='閉じる', width=110, fg_color=GRAY, hover_color=GRAY_HOVER,
                       command=win.destroy).pack(pady=(8, 0))
         win.protocol('WM_DELETE_WINDOW', win.destroy)
@@ -2368,12 +2430,49 @@ class CalendarApp:
         head.pack(fill='x', padx=4, pady=(10, 2), ipadx=8)
         head.bind('<Button-1>', lambda e: jump_to(y, m))
 
+        for ev in self._gcal_list_events().get(key, []):
+            self._gcal_list_row(parent, ev, status_var, win)
         for idx, ev in enumerate(self.events.get(key, [])):
             self._event_row(
                 parent, ev, wrap=260,
                 on_copy=lambda w, t=ev: self._flash_copied(t, w, status_var, win),
                 on_delete=lambda i=idx: (self._delete_event(key, i), rebuild()),
             )
+
+    def _gcal_list_range(self):
+        """予定一覧に出す Google の予定の期間（今日から GCAL_LIST_MONTHS か月後の前日まで）。"""
+        start = date.today()
+        total = start.month - 1 + GCAL_LIST_MONTHS
+        y, m = start.year + total // 12, total % 12 + 1
+        end = date(y, m, min(start.day, calendar.monthrange(y, m)[1]))
+        return start, end
+
+    def _gcal_list_months(self):
+        """予定一覧の期間にかかる (年, 月) のリスト。Google につながっていなければ空。"""
+        if not self._gcal_active():
+            return []
+        start, end = self._gcal_list_range()
+        months, y, m = [], start.year, start.month
+        while (y, m) <= (end.year, end.month):
+            months.append((y, m))
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+        return months
+
+    def _gcal_list_events(self):
+        """予定一覧に出す Google の予定 {'yyyy-mm-dd': [表示文字, ...]}（期間内だけ）。"""
+        if not self._gcal_active():
+            return {}
+        start, end = self._gcal_list_range()
+        lo, hi = start.isoformat(), end.isoformat()
+        return {k: v for k, v in self._gcal_events.items() if lo <= k < hi and v}
+
+    def _gcal_list_row(self, parent, text, status_var, win):
+        """予定一覧の Google の予定1件（クリックでコピー。削除ボタンは無い）。"""
+        lbl = ctk.CTkLabel(parent, text=f'{GCAL_MARK} {text}', text_color=SEL_FG, anchor='w',
+                           justify='left', wraplength=330, cursor='hand2', corner_radius=6,
+                           font=ui_font(13))
+        lbl.pack(fill='x', padx=6, pady=2)
+        lbl.bind('<Button-1>', lambda e: self._flash_copied(text, lbl, status_var, win))
 
     def _prev(self):
         if self.cur_month == 1:
