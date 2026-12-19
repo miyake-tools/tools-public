@@ -1,6 +1,49 @@
 # -*- coding: utf-8 -*-
 """
-myPaint  v1.39.2  2026/11/18_03:55:00
+myPaint  v2.0.1  2026/12/19_16:36:12
+  - テキスト入力ダイアログを開いたとき、入力欄にフォーカスが当たらず、
+    クリックしないと文字を打てなかった不具合を直した。CTkToplevel は開いた直後
+    （10ms 後）にタイトルバーの色を合わせるためウィンドウを一度隠して出し直し、
+    フォーカスを元へ戻してしまうため、その後（150ms / 400ms 後）にダイアログを
+    前面に出して入力欄へ focus_force() し直すようにした（_focus_entry）。
+
+myPaint  v2.0.0  2026/12/19_16:28:58
+  - GUI をおしゃれなデザイン（MotionX 方式・customtkinter）に作り替えた。
+    ・土台を customtkinter（ctk.CTk）にした（自動インストール対象に追加）。
+    ・最上段：左に状況表示、右に標準ボタン5点セット
+      （🔁再起動 → ⚙設定 → ☆スタートアップ登録 → 📂このファイルの場所を開く →
+      ⏻完全終了）。🔁再起動ボタンを新しく追加した（ミューテックスを先に解放し、
+      --minimized を外して起動し直す）。
+    ・2段目：ツールの切り替えを CTkSegmentedButton
+      （✏ ペン / ➜ 矢印 / 🔤 テキスト / 🖼 画像 / 🖱 選択/移動）にし、
+      色の見本・太さ・文字サイズ（− / + ボタン付き）を並べた。
+    ・3段目：ボタンを機能ごとのタブ（✏ 編集・保存 / 🔍 OCR・取り込み）に
+      分けた。最後に開いたタブを設定に保存して次回も開く。
+      ↩ 元に戻す は、戻せるときだけオレンジ、戻せないときは灰色にした。
+      💾 名前を付けて保存 は緑、🧹 クリア は灰色（補助ボタン）。
+    ・キャンバスは角丸の枠に入れ、スクロールバーを CTkScrollbar にした
+      （自作の RoundedButton / RoundedScrollbar は使わなくなったので削除）。
+    ・下部のステータスバーを、黒い帯（#161616）に明るい文字の表示にした。
+      保存先パスは水色の下線付きリンクのまま、ダブルクリックで開ける。
+    ・サブGUI（⚙設定 / スタートアップ登録 / テキスト入力 / OCR処理中 /
+      抽出されたテキスト）を CTkToplevel にした。
+  - タスクバーアイコンの表示を、D:\\TOOLS\\CLAUDE.md の完全版
+    （外側フレーム HWND へ WM_SETICON・起動直後の複数回リトライ・
+    "TaskbarCreated" を専用スレッドで監視）にした。元の ico は PNG 形式で
+    Tk の iconbitmap が読めないため、BMP 形式・複数サイズの ico を一時フォルダに作って使う。
+  - スタートアップ登録ボタンの表示を、2秒ごとに実際の登録状態へ追従させた。
+  - 起動時にウィンドウを一度だけ最前面に出すようにした（500ms 後に解除）。
+  - 画面いっぱいに表示する処理（_maximize_window）で、タイトルバーの分だけ
+    ウィンドウが下にはみ出し、下部のステータスバーがタスクバーの裏に隠れていた
+    不具合を直した。見えている枠（DWM の EXTENDED_FRAME_BOUNDS）が作業領域に
+    ぴったり収まるよう合わせ直す（_fit_visible_frame_to）。customtkinter が起動直後に
+    ウィンドウを出し直す際に位置が戻るため、150ms / 600ms 後にも合わせ直す。
+  - クリップボード監視スレッドが Tk の変数（auto_import_var）を直接読んでいたため、
+    ダイアログ表示中に RuntimeError（main thread is not in main loop）がログに
+    残っていた。普通の変数に写した値（_auto_import_on）を読むようにした。
+  - customtkinter を使うとプロセスが高DPI対応になるため、キャンバスの画像は
+    実際の画面のピクセルと同じ大きさ（等倍）でくっきり表示される。
+
   - 起動時に黒いコンソール画面が表示される不具合を修正した。原因は1行目の
     シバン行「#!/usr/bin/env python3」。Windowsのpyw.exeランチャーはこの行を
     解釈して PATH 上の python3.exe(WindowsApps のコンソール版エイリアス)で
@@ -233,9 +276,11 @@ if _IS_WINDOWS:
     _ensure_package("PIL", "Pillow")
     _ensure_package("win32clipboard", "pywin32")
     _ensure_package("pystray", "pystray")
+    _ensure_package("customtkinter", "customtkinter")
 else:
     # Windows以外でも最低限動作するように Pillow だけは試みる
     _ensure_package("PIL", "Pillow")
+    _ensure_package("customtkinter", "customtkinter")
 
 import io
 import json
@@ -251,15 +296,15 @@ import time
 from pathlib import Path
 
 import tkinter as tk
-from tkinter import ttk, colorchooser, messagebox, filedialog
-import tkinter.font as tkfont
+from tkinter import colorchooser, messagebox, filedialog
+import customtkinter as ctk
 
 # ---------------------------------------------------------------------------
 # 基本情報 (バージョン管理・パス解決)
 #   ※ PIL 等のインポート失敗時のエラーダイアログ（下記）でも APP_BASENAME を
 #     タイトルに使えるよう、PIL の import より前でこのブロックを解決しておく。
 # ---------------------------------------------------------------------------
-APP_VERSION = "1.39.2"
+APP_VERSION = "2.0.1"
 
 if getattr(sys, "frozen", False):
     # exe化されている場合 (PyInstaller等) は exe と同じフォルダを基準にする
@@ -274,6 +319,32 @@ ICON_PATH = BASE_DIR / f"{APP_BASENAME}.ico"
 CONFIG_PATH = BASE_DIR / f"{APP_BASENAME}_config.json"
 LOG_PATH = BASE_DIR / f"{APP_BASENAME}_error.log"
 WINDOW_TITLE = f"{APP_BASENAME} v{APP_VERSION}"
+# Tk の iconbitmap / ExtractIconExW が読める BMP 形式の ico（ensure_tk_icon() が作る）
+TK_ICON_PATH = os.path.join(
+    os.environ.get("TEMP", str(BASE_DIR)), f"{APP_BASENAME}_tk_icon.ico"
+)
+
+# ---------------------------------------------------------------------------
+# デザイン（MotionX 方式）の色・名前
+# ---------------------------------------------------------------------------
+UI_FONT = "Meiryo"
+GREEN, GREEN_HOVER = "#2e7d32", "#256428"
+RED, RED_HOVER = "#b23b3b", "#8e2e2e"
+ORANGE, ORANGE_HOVER = "#e67e22", "#c96a17"
+GRAY, GRAY_HOVER = "gray40", "gray30"
+PRESSED, PRESSED_HOVER = "#e67e22", "#c96a17"   # 範囲選択モード中のボタン
+MUTED = ("gray35", "gray65")
+LOG_BG, LOG_FG = "#161616", "#d4d4d4"
+LINK_FG, LINK_HOVER_FG = "#4fc3f7", "#81d4fa"
+TAB_EDIT = "✏ 編集・保存"
+TAB_OCR = "🔍 OCR・取り込み"
+TOOL_LABELS = {
+    "pen": "✏ ペン",
+    "arrow": "➜ 矢印",
+    "text": "🔤 テキスト",
+    "image": "🖼 画像",
+    "select": "🖱 選択/移動",
+}
 
 try:
     from PIL import Image, ImageDraw, ImageGrab, ImageTk, ImageFont
@@ -677,6 +748,120 @@ def _ensure_icon_file():
         _log_error("_ensure_icon_file: フォールバックアイコンの生成に失敗", e)
 
 
+def ensure_tk_icon():
+    """{APP_BASENAME}.ico（PNG 形式の 256px だけでも可）から、Tk の iconbitmap と
+    ExtractIconExW が読める BMP 形式・複数サイズの ico を一時フォルダに作る。
+    元の ico が新しくなったときだけ作り直す。使える ico のパスを返す（無ければ None）。"""
+    if not ICON_PATH.exists():
+        return None
+    try:
+        if (os.path.exists(TK_ICON_PATH)
+                and os.path.getmtime(TK_ICON_PATH) >= os.path.getmtime(ICON_PATH)):
+            return TK_ICON_PATH
+        with Image.open(ICON_PATH) as im:
+            img = im.convert("RGBA")
+        sizes = [(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 128, 256)]
+        img.save(TK_ICON_PATH, format="ICO", sizes=sizes, bitmap_format="bmp")
+        return TK_ICON_PATH
+    except Exception as e:
+        _log_error("ensure_tk_icon: Tk 用 ico の作成に失敗", e)
+        return str(ICON_PATH)
+
+
+def apply_dialog_icon(win):
+    """サブGUI（CTkToplevel）にツールのアイコンを当てる。CTkToplevel は 200ms 後に
+    既定のアイコンを付けるため、それより後にも当て直す。"""
+    icon = ensure_tk_icon()
+    if not icon:
+        return
+
+    def _set():
+        try:
+            if win.winfo_exists():
+                win.iconbitmap(icon)
+        except Exception:
+            pass
+    for _delay in (0, 250, 600):
+        win.after(_delay, _set)
+
+
+def ui_scale(widget):
+    """画面の拡大率（150% なら 1.5）を返す。"""
+    try:
+        return float(ctk.ScalingTracker.get_window_scaling(widget))
+    except Exception:
+        return 1.0
+
+
+def ui_font(size=13, bold=False):
+    return ctk.CTkFont(family=UI_FONT, size=size, weight="bold" if bold else "normal")
+
+
+class _TaskbarWatcherThread:
+    """Explorer の "TaskbarCreated" を受け取る非表示ウィンドウを、専用スレッドで動かす。
+
+    このウィンドウを Tk と同じスレッドで作ると、Tk の待ち受け中にメッセージが届いた
+    瞬間に Python 自体が強制終了する（Fatal Python error: PyEval_RestoreThread ...）。
+    そのため専用スレッドで作って PumpMessages で回し、受け取ったことは
+    threading.Event（created）に記録するだけにする。Tk 側は定期的に created を確認する
+    （D:\\TOOLS\\CLAUDE.md「タスクバーアイコン表示の標準方式」）。"""
+
+    def __init__(self, class_name):
+        self.hwnd = None
+        self.msg_id = None
+        self.created = threading.Event()
+        ready = threading.Event()
+        threading.Thread(target=self._run, args=(class_name, ready), daemon=True).start()
+        ready.wait(2.0)
+
+    def _run(self, class_name, ready):
+        try:
+            import win32api
+            import win32con
+            import win32gui
+
+            self.msg_id = ctypes.windll.user32.RegisterWindowMessageW("TaskbarCreated")
+
+            def _on_created(hwnd, msg, wparam, lparam):
+                self.created.set()          # Tk には触らない
+                return 0
+
+            def _on_destroy(hwnd, msg, wparam, lparam):
+                win32gui.PostQuitMessage(0)
+                return 0
+
+            wc = win32gui.WNDCLASS()
+            hinst = wc.hInstance = win32api.GetModuleHandle(None)
+            wc.lpszClassName = class_name
+            wc.lpfnWndProc = {self.msg_id: _on_created, win32con.WM_DESTROY: _on_destroy}
+            class_atom = win32gui.RegisterClass(wc)
+            self.hwnd = win32gui.CreateWindow(
+                class_atom, class_name, win32con.WS_OVERLAPPED | win32con.WS_SYSMENU,
+                0, 0, win32con.CW_USEDEFAULT, win32con.CW_USEDEFAULT, 0, 0, hinst, None)
+        except Exception as e:
+            _log_error("_TaskbarWatcherThread: 監視用ウィンドウの作成に失敗", e)
+            self.hwnd = None
+            ready.set()
+            return
+        ready.set()
+        try:
+            win32gui.PumpMessages()
+        except Exception:
+            pass
+
+    def stop(self):
+        """ウィンドウを閉じる（DestroyWindow は作ったスレッドでしか呼べないため、
+        WM_CLOSE を送ってそのスレッド側で破棄させる）。"""
+        hwnd, self.hwnd = self.hwnd, None
+        if not hwnd:
+            return
+        try:
+            import win32gui
+            win32gui.PostMessage(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+        except Exception:
+            pass
+
+
 def draw_arrow(draw, start, end, color, width):
     draw.line([start, end], fill=color, width=width)
     angle = math.atan2(end[1] - start[1], end[0] - start[0])
@@ -702,69 +887,96 @@ def dist_point_to_segment(px, py, ax, ay, bx, by):
 # ---------------------------------------------------------------------------
 # テキスト入力ダイアログ（横幅を広めに確保したオリジナル実装）
 # ---------------------------------------------------------------------------
-class _TextEntryDialog(tk.Toplevel):
+class _TextEntryDialog(ctk.CTkToplevel):
+    MIN_WIDTH = 720   # 画面の拡大率 100% のときの最小幅
+
     def __init__(self, parent, title, prompt, initial=""):
         super().__init__(parent)
+        self.withdraw()
         self.title(title)
         self.resizable(False, False)
         self.result = None
         self.transient(parent)
+        apply_dialog_icon(self)
 
-        tk.Label(self, text=prompt, anchor="w").pack(fill="x", padx=14, pady=(14, 6))
+        body = ctk.CTkFrame(self, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=16, pady=16)
+        ctk.CTkLabel(body, text=prompt, anchor="w", font=ui_font(13, bold=True)).pack(fill="x", pady=(0, 6))
 
         self.entry_var = tk.StringVar(value=initial)
-        entry = tk.Entry(self, textvariable=self.entry_var, width=100, font=("", 12))
-        entry.pack(fill="x", padx=14, pady=4, ipady=4)
-        entry.focus_set()
-        entry.selection_range(0, "end")
+        self._entry = ctk.CTkEntry(body, textvariable=self.entry_var, height=36, font=ui_font(14))
+        self._entry.pack(fill="x", pady=(0, 12))
 
-        btn_frame = tk.Frame(self)
-        btn_frame.pack(pady=(10, 14))
-        tk.Button(btn_frame, text="OK", width=12, command=self._on_ok).pack(side="left", padx=5)
-        tk.Button(btn_frame, text="Cancel", width=12, command=self._on_cancel).pack(side="left", padx=5)
+        btns = ctk.CTkFrame(body, fg_color="transparent")
+        btns.pack()
+        ctk.CTkButton(btns, text="OK", width=120, command=self._on_ok,
+                      fg_color=GREEN, hover_color=GREEN_HOVER).pack(side="left", padx=6)
+        ctk.CTkButton(btns, text="キャンセル", width=120, command=self._on_cancel,
+                      fg_color=GRAY, hover_color=GRAY_HOVER).pack(side="left", padx=6)
 
-        entry.bind("<Return>", lambda e: self._on_ok())
+        self._entry.bind("<Return>", lambda e: self._on_ok())
         self.bind("<Escape>", lambda e: self._on_cancel())
         self.protocol("WM_DELETE_WINDOW", self._on_cancel)
 
-        # 横幅を広めに固定する（Entryのwidth指定だけだとフォント環境により
-        # 想定より狭く表示されることがあるため、ダイアログ自体の最小幅を明示する）
+        # 横幅を広めに固定する。CTk の geometry() は幅・高さを拡大率で拡大するため、
+        # 実ピクセルで指定する wm_geometry() を使う。
         self.update_idletasks()
-        min_width = 720
-        req_w = max(min_width, self.winfo_reqwidth())
-        req_h = self.winfo_reqheight()
-        pw, ph = parent.winfo_width(), parent.winfo_height()
-        px, py = parent.winfo_rootx(), parent.winfo_rooty()
-        x = px + max(0, (pw - req_w) // 2)
-        y = py + max(0, (ph - req_h) // 2)
-        self.geometry(f"{req_w}x{req_h}+{x}+{y}")
-
-        # サブGUIのメインGUI追従（D:\TOOLS\CLAUDE.md標準仕様）:
-        # メインGUIが移動・リサイズされるたびに、常にメインGUI中央へ
-        # 再センタリングし直す（オフセット維持方式は使わない）。
-        self._dlg_w, self._dlg_h = req_w, req_h
+        self._dlg_w = max(int(self.MIN_WIDTH * ui_scale(self)), self.winfo_reqwidth())
+        self._dlg_h = self.winfo_reqheight()
         self._follow_parent = parent
-        self._follow_last_state = (px, py, pw, ph)
+        self._follow_last_state = None
+        self._place_center()
+        self.deiconify()
+
+        # サブGUIのメインGUI追従（D:\\TOOLS\\CLAUDE.md標準仕様）:
+        # メインGUIが移動・リサイズされるたびに、常にメインGUI中央へ再センタリングする。
         self._follow_handler_id = parent.bind("<Configure>", self._on_parent_configure, add="+")
         self.bind("<Destroy>", self._on_self_destroy, add="+")
 
-        self.grab_set()
+        self.after(10, self._grab)
+        # CTkToplevel は開いた直後（10ms 後）にタイトルバーの色を合わせるため、ウィンドウを
+        # 一度隠して出し直し、フォーカスを元の場所へ戻してしまう。その後に当て直す。
+        for _delay in (150, 400):
+            self.after(_delay, self._focus_entry)
         self.wait_window(self)
+
+    def _parent_state(self):
+        p = self._follow_parent
+        return (p.winfo_rootx(), p.winfo_rooty(), p.winfo_width(), p.winfo_height())
+
+    def _place_center(self):
+        px, py, pw, ph = self._follow_last_state = self._parent_state()
+        x = px + max(0, (pw - self._dlg_w) // 2)
+        y = py + max(0, (ph - self._dlg_h) // 2)
+        self.wm_geometry(f"{self._dlg_w}x{self._dlg_h}+{x}+{y}")
+
+    def _grab(self):
+        try:
+            self.grab_set()
+        except tk.TclError:
+            pass
+
+    def _focus_entry(self):
+        """ダイアログを前面に出し、入力欄にカーソルを置いてすぐ文字を打てるようにする
+        （初期値がある場合は全選択して、打てばそのまま置き換わるようにする）。"""
+        try:
+            if not self.winfo_exists():
+                return
+            self.lift()
+            self.focus_force()
+            self._entry._entry.focus_force()
+            self._entry.select_range(0, "end")
+            self._entry.icursor("end")
+        except tk.TclError:
+            pass
 
     def _on_parent_configure(self, event):
         if event.widget is not self._follow_parent:
             return
-        state = (self._follow_parent.winfo_rootx(), self._follow_parent.winfo_rooty(),
-                  self._follow_parent.winfo_width(), self._follow_parent.winfo_height())
-        if state == self._follow_last_state:
+        if self._parent_state() == self._follow_last_state:
             return
-        self._follow_last_state = state
-        if not self.winfo_exists():
-            return
-        px, py, pw, ph = state
-        x = px + max(0, (pw - self._dlg_w) // 2)
-        y = py + max(0, (ph - self._dlg_h) // 2)
-        self.geometry(f"+{x}+{y}")
+        if self.winfo_exists():
+            self._place_center()
 
     def _on_self_destroy(self, event):
         if event.widget is self:
@@ -799,281 +1011,6 @@ def ask_text(parent, title, prompt, initial=""):
 class _OcrPackageError(Exception):
     """OCRに必要なパッケージ（winocr / easyocr）がいずれも利用できない場合に送出する。"""
     pass
-
-
-# ---------------------------------------------------------------------------
-# スタイリッシュな角丸ボタン（Canvas描画）
-#   標準の tk.Button は角丸・グラデーション的な質感を表現できないため、
-#   Canvas に角丸矩形とテキストを描画する軽量な自前ボタンを用意する。
-#   ホバー / 押下時に色が変化し、ダークな右上バーに馴染むデザインにする。
-# ---------------------------------------------------------------------------
-class RoundedButton(tk.Canvas):
-    def __init__(self, parent, text, command=None, icon="",
-                 bg="#2c3750", hover_bg="#3b4a68", press_bg="#232c40",
-                 fg="#e8ecf5", width=150, height=32, radius=9,
-                 font=("Segoe UI", 9), **kwargs):
-        parent_bg = kwargs.pop("parent_bg", None) or parent.cget("bg")
-        super().__init__(parent, width=width, height=height, bg=parent_bg,
-                          highlightthickness=0, bd=0, **kwargs)
-        self.command = command
-        self._bg_normal = bg
-        self._bg_hover = hover_bg
-        self._bg_press = press_bg
-        self._fg = fg
-        self._radius = radius
-        self._btn_w = width
-        self._btn_h = height
-        self._icon = icon
-        self._text = text
-        self._font = font
-        self._enabled = True
-        self._render(self._bg_normal)
-
-        self.bind("<Enter>", self._on_enter)
-        self.bind("<Leave>", self._on_leave)
-        self.bind("<ButtonPress-1>", self._on_press)
-        self.bind("<ButtonRelease-1>", self._on_release)
-        self.configure(cursor="hand2")
-
-    @property
-    def _label(self):
-        return f"{self._icon}  {self._text}" if self._icon else self._text
-
-    def _round_rect_points(self, x1, y1, x2, y2, r):
-        return [
-            x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r,
-            x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
-            x1, y2, x1, y2 - r, x1, y1 + r, x1, y1,
-        ]
-
-    def _render(self, fill_color):
-        self.delete("all")
-        self.create_polygon(
-            self._round_rect_points(1, 1, self._btn_w - 1, self._btn_h - 1, self._radius),
-            smooth=True, fill=fill_color, outline=""
-        )
-        state_fg = self._fg if self._enabled else "#8891a3"
-        self.create_text(self._btn_w / 2, self._btn_h / 2, text=self._label,
-                          fill=state_fg, font=self._font)
-
-    def set_enabled(self, enabled):
-        self._enabled = enabled
-        self._render(self._bg_normal if enabled else self._bg_press)
-        self.configure(cursor="hand2" if enabled else "arrow")
-
-    def update_style(self, text=None, icon=None, bg=None, hover_bg=None, press_bg=None, fg=None):
-        """テキスト・アイコン・配色をあとから変更する
-        （スタートアップ登録状態に応じてボタンの見た目を切り替える等に使う）。"""
-        if text is not None:
-            self._text = text
-        if icon is not None:
-            self._icon = icon
-        if bg is not None:
-            self._bg_normal = bg
-        if hover_bg is not None:
-            self._bg_hover = hover_bg
-        if press_bg is not None:
-            self._bg_press = press_bg
-        if fg is not None:
-            self._fg = fg
-        self._render(self._bg_normal if self._enabled else self._bg_press)
-
-    def _on_enter(self, _e):
-        if self._enabled:
-            self._render(self._bg_hover)
-
-    def _on_leave(self, _e):
-        if self._enabled:
-            self._render(self._bg_normal)
-
-    def _on_press(self, _e):
-        if self._enabled:
-            self._render(self._bg_press)
-
-    def _on_release(self, e):
-        if not self._enabled:
-            return
-        # ボタン範囲内でマウスを離した場合のみクリックとみなす
-        inside = 0 <= e.x <= self._btn_w and 0 <= e.y <= self._btn_h
-        self._render(self._bg_hover if inside else self._bg_normal)
-        if inside and self.command:
-            self.command()
-
-
-# ---------------------------------------------------------------------------
-# 目立つ角丸デザインのスクロールバー（Canvas描画）
-#   標準の tk.Scrollbar は細く地味な灰色一色で見落としやすいため、
-#   RoundedButton と同じ角丸ポリゴン描画で、太め・紫系配色のサムを持つ
-#   自作スクロールバーを用意する。tk.Scrollbar と同じプロトコル
-#   （command= コールバック / .set(lo, hi)）を実装しているため、
-#   xscrollcommand=.../yscrollcommand=... や scroll.config(command=...) を
-#   使う既存コードから、生成箇所を差し替えるだけで利用できる。
-# ---------------------------------------------------------------------------
-class RoundedScrollbar(tk.Canvas):
-    def __init__(self, parent, orient="vertical", command=None,
-                 track_bg=None, thumb_bg="#7c6ff0",
-                 thumb_hover_bg="#9089ff", thumb_press_bg="#6357d6",
-                 thickness=15, min_thumb_len=28, **kwargs):
-        self._orient = orient
-        parent_bg = parent.cget("bg") if hasattr(parent, "cget") else "#f0f0f0"
-        kwargs.setdefault("bg", parent_bg)
-        if orient == "vertical":
-            kwargs.setdefault("width", thickness)
-        else:
-            kwargs.setdefault("height", thickness)
-        super().__init__(parent, highlightthickness=0, bd=0, **kwargs)
-
-        self._command = command
-        self._track_bg = track_bg or parent_bg
-        self._thumb_bg = thumb_bg
-        self._thumb_hover_bg = thumb_hover_bg
-        self._thumb_press_bg = thumb_press_bg
-        self._min_thumb_len = min_thumb_len
-        self._lo = 0.0
-        self._hi = 1.0
-        self._dragging = False
-        self._drag_start_mouse = 0
-        self._drag_start_lo = 0.0
-        self._hover = False
-
-        self.bind("<Configure>", lambda e: self._redraw())
-        self.bind("<ButtonPress-1>", self._on_press)
-        self.bind("<B1-Motion>", self._on_drag)
-        self.bind("<ButtonRelease-1>", self._on_release)
-        self.bind("<Enter>", self._on_enter)
-        self.bind("<Leave>", self._on_leave)
-
-        self._redraw()
-
-    # tk.Scrollbar 互換: config(command=...) で後からコールバックを渡せるようにする
-    def configure(self, cnf=None, **kwargs):
-        if cnf:
-            kwargs.update(cnf)
-        if "command" in kwargs:
-            self._command = kwargs.pop("command")
-        if kwargs:
-            super().configure(**kwargs)
-
-    config = configure
-
-    # tk.Scrollbar 互換: xscrollcommand/yscrollcommand から呼ばれる
-    def set(self, lo, hi):
-        try:
-            lo = float(lo)
-            hi = float(hi)
-        except (TypeError, ValueError):
-            return
-        self._lo = max(0.0, min(1.0, lo))
-        self._hi = max(self._lo, min(1.0, hi))
-        self._redraw()
-
-    def _length(self):
-        return self.winfo_width() if self._orient == "horizontal" else self.winfo_height()
-
-    def _breadth(self):
-        return self.winfo_height() if self._orient == "horizontal" else self.winfo_width()
-
-    @staticmethod
-    def _round_rect_points(x1, y1, x2, y2, r):
-        r = max(0.0, min(r, (x2 - x1) / 2, (y2 - y1) / 2))
-        return [
-            x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r,
-            x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
-            x1, y2, x1, y2 - r, x1, y1 + r, x1, y1,
-        ]
-
-    def _thumb_rect(self):
-        length = self._length()
-        breadth = self._breadth()
-        if length <= 1:
-            return None
-        span = max(0.0, self._hi - self._lo)
-        thumb_len = max(self._min_thumb_len, span * length)
-        thumb_len = min(thumb_len, length)
-        max_start = length - thumb_len
-        start = min(max(self._lo * length, 0.0), max(max_start, 0.0))
-        pad = 2
-        if self._orient == "vertical":
-            return (pad, start + pad, breadth - pad, start + thumb_len - pad)
-        return (start + pad, pad, start + thumb_len - pad, breadth - pad)
-
-    def _redraw(self):
-        self.delete("all")
-        w = self.winfo_width()
-        h = self.winfo_height()
-        if w <= 1 or h <= 1:
-            return
-        self.create_polygon(
-            self._round_rect_points(1, 1, w - 1, h - 1, min(w, h) / 2 - 1),
-            smooth=True, fill=self._track_bg, outline="", tags="track"
-        )
-        rect = self._thumb_rect()
-        if rect is None:
-            return
-        x1, y1, x2, y2 = rect
-        if x2 - x1 < 2 or y2 - y1 < 2:
-            return
-        color = self._thumb_press_bg if self._dragging else (
-            self._thumb_hover_bg if self._hover else self._thumb_bg)
-        self.create_polygon(
-            self._round_rect_points(x1, y1, x2, y2, min(x2 - x1, y2 - y1) / 2),
-            smooth=True, fill=color, outline="", tags="thumb"
-        )
-
-    def _pos_in_thumb(self, x, y):
-        rect = self._thumb_rect()
-        if rect is None:
-            return False
-        x1, y1, x2, y2 = rect
-        return x1 <= x <= x2 and y1 <= y <= y2
-
-    def _mouse_pos(self, event):
-        return event.x if self._orient == "horizontal" else event.y
-
-    def _invoke(self, *args):
-        if self._command:
-            self._command(*args)
-
-    def _on_press(self, event):
-        if self._pos_in_thumb(event.x, event.y):
-            self._dragging = True
-            self._drag_start_mouse = self._mouse_pos(event)
-            self._drag_start_lo = self._lo
-            self._redraw()
-            return
-        # サム以外のトラック部分をクリック → サムに向かって1ページ分スクロール
-        length = self._length()
-        if length <= 0:
-            return
-        frac = self._mouse_pos(event) / length
-        if frac < self._lo:
-            self._invoke("scroll", -1, "pages")
-        elif frac > self._hi:
-            self._invoke("scroll", 1, "pages")
-
-    def _on_drag(self, event):
-        if not self._dragging:
-            return
-        length = self._length()
-        if length <= 1:
-            return
-        delta_frac = (self._mouse_pos(event) - self._drag_start_mouse) / length
-        span = max(0.0, self._hi - self._lo)
-        new_lo = max(0.0, min(1.0 - span, self._drag_start_lo + delta_frac))
-        self._invoke("moveto", new_lo)
-
-    def _on_release(self, _event):
-        if self._dragging:
-            self._dragging = False
-            self._redraw()
-
-    def _on_enter(self, _event):
-        self._hover = True
-        self._redraw()
-
-    def _on_leave(self, _event):
-        self._hover = False
-        self._redraw()
 
 
 # ---------------------------------------------------------------------------
@@ -1125,6 +1062,7 @@ class ScreenAnnotatorApp:
         self.width_var = tk.IntVar(value=int(self.cfg.get("pen_width", 3)))
         self.font_size_var = tk.IntVar(value=int(self.cfg.get("font_size", 22)))
         self.auto_import_var = tk.BooleanVar(value=bool(self.cfg.get("auto_import", True)))
+        self._auto_import_on = self.auto_import_var.get()   # 監視スレッド用の写し
 
         self.base_image = None       # PIL.Image (RGBA) - 背景（スクリーンショット）のみ
         self.tk_image = None         # ImageTk.PhotoImage 参照保持用
@@ -1202,10 +1140,17 @@ class ScreenAnnotatorApp:
         # かつ自動的に復旧できるようにする。
         self.root.report_callback_exception = self._on_tk_callback_error
 
+        self._tk_icon = None
+        self._taskbar_watcher = None
+        self._icon_watcher_hwnd = None
+        self._startup_registered_state = None
+
         self._make_placeholder_image()
         self._build_ui()
         self._update_startup_btn()
+        self.root.after(2000, self._poll_startup_status)
         self._set_icon_and_taskbar()
+        self._init_taskbar_watcher()
         self._center_window()
         if start_minimized:
             # スタートアップ登録（タスクトレイ格納で起動）から起動した場合は、
@@ -1215,6 +1160,15 @@ class ScreenAnnotatorApp:
             self.root.withdraw()
         else:
             self._maximize_window()
+            # customtkinter はメインループ開始直後にウィンドウを出し直す（タイトルバーの
+            # 色合わせ）ため、その時点で位置が戻されることがある。少し後にも合わせ直す。
+            for _delay in (150, 600):
+                self.root.after(_delay, self._maximize_window)
+            # 起動時に一度だけ最前面に出す（🔁再起動で起動した新プロセスが
+            # 他のウィンドウの後ろに隠れないようにするため。500ms 後に解除）
+            self.root.lift()
+            self.root.attributes("-topmost", True)
+            self.root.after(500, lambda: self.root.attributes("-topmost", False))
 
         # ── タイトルバードラッグによる意図しない最大化解除（縮小）を検知し、
         #    ドラッグ終了後に自動で再最大化するガードを設定
@@ -1253,245 +1207,228 @@ class ScreenAnnotatorApp:
         self.root.title(WINDOW_TITLE)
         w = int(self.cfg.get("window_w", 1000))
         h = int(self.cfg.get("window_h", 700))
-        self.root.geometry(f"{w}x{h}")
+        # CTk の geometry() は幅・高さを画面の拡大率で拡大するため、実ピクセルで
+        # 指定する箇所は wm_geometry() を使う（winfo_width() は実ピクセルを返す）。
+        self.root.wm_geometry(f"{w}x{h}")
         self.root.minsize(700, 450)
+        self._ui_scale = ui_scale(self.root)
 
-        # --- 最上段: 右上ボタン（完全終了 / トレイに格納 / このファイルの場所を開く） ---
-        # ウィンドウのタイトルバーに既にタイトルが表示されるため、ここでは
-        # 右上のボタンのみを配置し、キャンバスに使える縦幅を最大限確保する。
-        # なお、ウィンドウ右上のXボタン（閉じる）はアプリを終了せずトレイに格納する
-        # 仕様のため、完全にアプリを終了したい場合は「完全終了」ボタンを使う。
-        # ダークネイビーの帯にスタイリッシュな角丸ボタンを並べたデザインにする。
-        TOPBAR_BG = "#1c2333"
-        top_bar = tk.Frame(self.root, bg=TOPBAR_BG)
-        top_bar.pack(side="top", fill="x")
+        self._build_top_bar()
+        self._build_tool_row()
+        self._build_action_tabs()
+        # 注意: pack は呼んだ順に残りの領域を使うため、expand=True のキャンバスより
+        # 先にステータスバーを pack して、自分の分の高さを確保しておく。
+        self._build_status_bar()
+        self._build_canvas()
+        self._bind_canvas_events()
+        self._build_context_menu()
 
-        right_btns = tk.Frame(top_bar, bg=TOPBAR_BG)
-        right_btns.pack(side="right", padx=8, pady=6)
+    def _build_top_bar(self):
+        """最上段：左に状況表示、右に標準ボタン5点セット（左から
+        🔁再起動 → ⚙設定 → ☆スタートアップ登録 → 📂このファイルの場所を開く → ⏻完全終了）。
+        ウィンドウ右上の×の挙動（トレイに格納 / 完全終了）は ⚙設定 で選べる。"""
+        bar = ctk.CTkFrame(self.root, fg_color="transparent")
+        bar.pack(side="top", fill="x", padx=10, pady=(8, 0))
+        # pack(side="right") は右から積まれるため逆順で追加する
+        self.btn_full_exit = ctk.CTkButton(bar, text="⏻完全終了", width=90, command=self._confirm_full_exit,
+                                           fg_color=RED, hover_color=RED_HOVER)
+        self.btn_full_exit.pack(side="right")
+        self.btn_open_location = ctk.CTkButton(bar, text="📂このファイルの場所を開く", width=180,
+                                               command=self.open_file_location)
+        self.btn_open_location.pack(side="right", padx=6)
+        self.btn_startup = ctk.CTkButton(bar, text="", width=170, command=self._toggle_startup)
+        self.btn_startup.pack(side="right", padx=(6, 0))
+        self.btn_settings = ctk.CTkButton(bar, text="⚙設定", width=70, command=self._open_settings_dialog)
+        self.btn_settings.pack(side="right", padx=(6, 0))
+        self.btn_restart = ctk.CTkButton(bar, text="🔁再起動", width=80, command=self._restart)
+        self.btn_restart.pack(side="right", padx=(6, 0))
 
-        # side="left" で pack し、生成順=表示順（左→右）にする方が分かりやすいため
-        # 「⚙設定」→「スタートアップに登録」→「このファイルの場所を開く」→
-        # 「完全終了」の順に並べる（D:\TOOLS\CLAUDE.md の標準ボタン4点セット）。
-        # ウィンドウ右上のXボタンを押したときの挙動（トレイに格納 / 完全終了）は
-        # 「⚙設定」ダイアログで選択でき、_on_window_close_button 側で参照する。
-        self.btn_settings = RoundedButton(
-            right_btns, text="設定", icon="⚙",
-            command=self._open_settings_dialog,
-            bg="#2c3750", hover_bg="#3b4a68", press_bg="#232c40",
-            width=100, height=32,
-        )
-        self.btn_settings.pack(side="left", padx=3)
-
-        self.btn_startup = RoundedButton(
-            right_btns, text="スタートアップに登録", icon="☆",
-            command=self._toggle_startup,
-            bg="#2c3750", hover_bg="#3b4a68", press_bg="#232c40",
-            width=190, height=32,
-        )
-        self.btn_startup.pack(side="left", padx=3)
-
-        self.btn_open_location = RoundedButton(
-            right_btns, text="このファイルの場所を開く", icon="📁",
-            command=self.open_file_location,
-            bg="#2c3750", hover_bg="#3b4a68", press_bg="#232c40",
-            width=176, height=32,
-        )
-        self.btn_open_location.pack(side="left", padx=3)
-
-        self.btn_full_exit = RoundedButton(
-            right_btns, text="完全終了", icon="⏻",
-            command=self._confirm_full_exit,
-            bg="#7a3b35", hover_bg="#8f453d", press_bg="#5f2d28",
-            fg="#ffe8e5", width=118, height=32,
-        )
-        self.btn_full_exit.pack(side="left", padx=3)
-
-        # --- ツールバー ---
-        toolbar = tk.Frame(self.root, relief="groove", bd=1)
-        toolbar.pack(side="top", fill="x")
-
-        tk.Radiobutton(toolbar, text="ペン", variable=self.tool_var, value="pen", indicatoron=False,
-                        width=6).pack(side="left", padx=2, pady=3)
-        tk.Radiobutton(toolbar, text="矢印", variable=self.tool_var, value="arrow", indicatoron=False,
-                        width=6).pack(side="left", padx=2, pady=3)
-        tk.Radiobutton(toolbar, text="テキスト", variable=self.tool_var, value="text", indicatoron=False,
-                        width=6).pack(side="left", padx=2, pady=3)
-        tk.Radiobutton(toolbar, text="画像", variable=self.tool_var, value="image", indicatoron=False,
-                        width=6).pack(side="left", padx=2, pady=3)
-        tk.Radiobutton(toolbar, text="選択/移動", variable=self.tool_var, value="select", indicatoron=False,
-                        width=8).pack(side="left", padx=2, pady=3)
-
-        tk.Frame(toolbar, width=2, bd=1, relief="sunken").pack(side="left", fill="y", padx=6, pady=3)
-
-        tk.Label(toolbar, text="色:").pack(side="left")
-        self.color_swatch = tk.Label(toolbar, bg=self.color_var.get(), width=3, relief="ridge", cursor="hand2")
-        self.color_swatch.pack(side="left", padx=(2, 8))
-        self.color_swatch.bind("<Button-1>", lambda e: self.choose_color())
-
-        tk.Label(toolbar, text="太さ:").pack(side="left")
-        width_spin = tk.Spinbox(toolbar, from_=1, to=30, width=3, textvariable=self.width_var,
-                                 command=self._on_width_change)
-        width_spin.pack(side="left", padx=(2, 8))
-        # 上下矢印クリックだけでなく、直接数値を打ち込んで Enter / フォーカス移動
-        # した場合にも、選択中の注釈へ反映されるようにする
-        width_spin.bind("<Return>", lambda e: self._on_width_change())
-        width_spin.bind("<FocusOut>", lambda e: self._on_width_change())
-
-        tk.Label(toolbar, text="文字サイズ:").pack(side="left")
-        font_spin = tk.Spinbox(toolbar, from_=8, to=96, width=3, textvariable=self.font_size_var,
-                                command=self._on_font_size_change)
-        font_spin.pack(side="left", padx=(2, 8))
-        font_spin.bind("<Return>", lambda e: self._on_font_size_change())
-        font_spin.bind("<FocusOut>", lambda e: self._on_font_size_change())
-
-        # --- ツールバー2段目 ---
-        # 13インチ等の小さいモニターでは、1段目にすべて詰め込むとウィンドウ幅を
-        # 超えてボタンが見切れてしまう（特に右端の「コピー」「名前を付けて保存」）。
-        # そのため、編集・クリップボード系のボタンはこの2段目にまとめて配置する。
-        toolbar1b = tk.Frame(self.root, relief="groove", bd=1)
-        toolbar1b.pack(side="top", fill="x")
-
-        tk.Button(toolbar1b, text="元に戻す (Ctrl+Z)", command=self.undo).pack(side="left", padx=2, pady=3)
-        tk.Button(toolbar1b, text="削除 (Delete)", command=self._delete_selected).pack(side="left", padx=2, pady=3)
-        tk.Button(
-            toolbar1b, text="キャンバスをクリア", command=self.clear_canvas,
-            bg="#cce5ff", activebackground="#aad4ff", relief="raised", bd=2,
-            font=("", 9, "bold")
-        ).pack(side="left", padx=2, pady=3)
-        self.btn_group = tk.Button(
-            toolbar1b, text="1つの画像にまとめる", command=self.start_group_into_image_mode
-        )
-        self.btn_group.pack(side="left", padx=2, pady=3)
-        self._group_btn_default_bg = self.btn_group.cget("bg")
-
-        self.btn_trim = tk.Button(
-            toolbar1b, text="✂トリミング", command=self.start_trim_mode,
-            bg="#ffcdd2", activebackground="#f48fb1", relief="raised", bd=2,
-            font=("", 9, "bold")
-        )
-        self.btn_trim.pack(side="left", padx=2, pady=3)
-        self._trim_btn_default_bg = self.btn_trim.cget("bg")
-
-        tk.Frame(toolbar1b, width=2, bd=1, relief="sunken").pack(side="left", fill="y", padx=6, pady=3)
-
-        tk.Button(
-            toolbar1b, text="貼り付け (Ctrl+V)", command=self.paste_from_clipboard,
-            bg="#c8e6c9", activebackground="#a5d6a7",
-        ).pack(side="left", padx=2, pady=3)
-        tk.Button(
-            toolbar1b, text="コピー (Ctrl+C)", command=self.copy_to_clipboard,
-            bg="Plum", activebackground="Plum",
-        ).pack(side="left", padx=2, pady=3)
-        tk.Button(toolbar1b, text="名前を付けて保存", command=self.save_image).pack(side="left", padx=2, pady=3)
-
-        # --- ツールバー3段目 ---
-        # 使用頻度がやや低いOCR/Snipping Tool関連は、さらに3段目へ分ける。
-        toolbar2 = tk.Frame(self.root, relief="groove", bd=1)
-        toolbar2.pack(side="top", fill="x")
-
-        tk.Button(toolbar2, text="テキスト抽出 (OCR)", command=self.run_ocr).pack(side="left", padx=2, pady=3)
-        self.btn_ocr_region = tk.Button(toolbar2, text="範囲を選んでOCR", command=self.run_ocr_region)
-        self.btn_ocr_region.pack(side="left", padx=2, pady=3)
-        self._ocr_region_btn_default_bg = self.btn_ocr_region.cget("bg")
-
-        tk.Checkbutton(
-            toolbar2, text="Snipping Tool 自動取り込み", variable=self.auto_import_var,
-            command=self._on_auto_import_toggle
-        ).pack(side="right", padx=8)
-
-        tk.Button(
-            toolbar2, text="Snipping Tool の画像を取り込む", command=self.import_snipping_tool_image
-        ).pack(side="right", padx=2, pady=3)
-
-        tk.Button(
-            toolbar2, text="Snipping Tool を起動", command=self.launch_snipping_tool
-        ).pack(side="right", padx=2, pady=3)
-
-        tk.Button(
-            toolbar2, text="🖌 mspaintを開く", command=self.open_mspaint
-        ).pack(side="right", padx=2, pady=3)
-
-        # --- ステータスバー ---
-        # 注意: Tkinter の pack は「呼び出した順」にキャビティ（残り領域）を
-        # 消費していくため、expand=True のキャンバスを先に pack してしまうと
-        # 残り領域が無くなり、後から side="bottom" で pack したステータスバーが
-        # 高さ0に潰されて表示されなくなる。そのため、ステータスバーは必ず
-        # キャンバス領域よりも先に pack して、先に自分の分の領域を確保する。
-        #
-        # 保存後は、保存先のフルパス部分だけをハイパーリンク風（青字・下線・
-        # 手のカーソル）に表示し、ダブルクリックでそのファイルを開けるように
-        # する。そのため、ステータスバーは1つの Label ではなく、
-        #   [通常メッセージ Label] [パス(リンク風) Label] [ヒントLabel]
-        # の3つを横に並べたフレームとして構成する。既存コード中の
-        # self.status_var.set("...") はそのまま通常メッセージ用として動作し続け、
-        # 保存以外の操作でステータスが更新された時点でリンク表示は自動的に
-        # 消える（_on_status_var_changed 参照）。
-        status_bar_frame = tk.Frame(self.root, relief="sunken", bd=1)
-        status_bar_frame.pack(side="bottom", fill="x")
-
-        default_status_font = tkfont.nametofont("TkDefaultFont")
-        self._status_link_font = default_status_font.copy()
-        self._status_link_font.configure(underline=True)
-
+        # 状況表示（下部のステータスバーと同じ内容。小さいモニターで下部が
+        # 画面外に隠れても見えるように、上部にも出す）
         self.status_var = tk.StringVar(value="準備完了")
-        self.status_label = tk.Label(
-            status_bar_frame, textvariable=self.status_var, anchor="w"
-        )
-        self.status_label.pack(side="left")
+        self.top_status_label = ctk.CTkLabel(bar, textvariable=self.status_var, anchor="w",
+                                             text_color=MUTED, font=ui_font(12))
+        self.top_status_label.pack(side="left", fill="x", expand=True, padx=(4, 10))
 
-        # 上部ツールバーにも同じ内容を表示するラベル（小さいモニターや
-        # ウィンドウ高さが足りない環境では、下部のステータスバーが画面外に
-        # 隠れて見えなくなることがあるため、上部にも同じ内容を複製する。
-        # PromptMaker.pyw と同様の仕組み）。top_bar は _build_widgets の
-        # 先頭で作成済みのローカル変数で、right_btns（右寄せボタン群）が
-        # 既に side="right" で確保した残りの領域を占める。
-        self.top_status_label = tk.Label(
-            top_bar, textvariable=self.status_var, anchor="w",
-            bg=TOPBAR_BG, fg="#e8ecf5", font=("Segoe UI", 9),
-        )
-        self.top_status_label.pack(side="left", fill="x", expand=True, padx=(10, 8))
+    def _build_tool_row(self):
+        """2段目：ツールの切り替え・色・太さ・文字サイズ。"""
+        row = ctk.CTkFrame(self.root, corner_radius=10)
+        row.pack(side="top", fill="x", padx=10, pady=(8, 0))
 
-        # 保存先ファイルパス（クリックできそうに見える見た目にする）
+        ctk.CTkLabel(row, text="ツール", font=ui_font(13, bold=True)).pack(side="left", padx=(12, 8), pady=8)
+        self._tool_seg_var = tk.StringVar(value="")
+        self.tool_seg = ctk.CTkSegmentedButton(
+            row, values=list(TOOL_LABELS.values()), variable=self._tool_seg_var,
+            command=self._on_tool_seg_click, font=ui_font(13, bold=True), height=32,
+        )
+        self.tool_seg.pack(side="left", pady=8)
+        self.tool_var.trace_add("write", lambda *_a: self._sync_tool_seg())
+        self._sync_tool_seg()
+
+        self._vsep(row)
+        ctk.CTkLabel(row, text="🎨 色").pack(side="left")
+        color = self.color_var.get()
+        self.color_swatch = ctk.CTkButton(
+            row, text="", width=34, height=26, corner_radius=6, border_width=2,
+            border_color=("gray55", "gray35"), fg_color=color, hover_color=color,
+            command=self.choose_color,
+        )
+        self.color_swatch.pack(side="left", padx=(6, 16))
+        self._make_spin(row, "太さ", self.width_var, 1, 30, self._on_width_change)
+        self._make_spin(row, "文字サイズ", self.font_size_var, 8, 96, self._on_font_size_change)
+
+    def _vsep(self, parent):
+        ctk.CTkFrame(parent, width=2, height=26, fg_color=("gray75", "gray30")).pack(side="left", padx=12)
+
+    def _make_spin(self, parent, label, var, lo, hi, on_change):
+        """「ラベル [−] [数値] [+]」の入力欄を作る（ホイールでも増減できる）。"""
+        ctk.CTkLabel(parent, text=label).pack(side="left")
+
+        def _step(delta):
+            try:
+                val = int(var.get())
+            except (tk.TclError, ValueError):
+                val = lo
+            var.set(max(lo, min(hi, val + delta)))
+            on_change()
+
+        ctk.CTkButton(parent, text="−", width=28, height=28, fg_color=GRAY, hover_color=GRAY_HOVER,
+                      command=lambda: _step(-1)).pack(side="left", padx=(6, 2))
+        entry = ctk.CTkEntry(parent, textvariable=var, width=48, height=28, justify="center")
+        entry.pack(side="left")
+        # 直接数値を打ち込んで Enter / フォーカス移動した場合にも反映する
+        entry.bind("<Return>", lambda e: _step(0))
+        entry.bind("<FocusOut>", lambda e: _step(0))
+        entry.bind("<MouseWheel>", lambda e: _step(1 if e.delta > 0 else -1))
+        ctk.CTkButton(parent, text="+", width=28, height=28, fg_color=GRAY, hover_color=GRAY_HOVER,
+                      command=lambda: _step(1)).pack(side="left", padx=(2, 16))
+
+    def _on_tool_seg_click(self, label):
+        for key, text in TOOL_LABELS.items():
+            if text == label:
+                self.tool_var.set(key)
+                return
+
+    def _sync_tool_seg(self):
+        """tool_var（Esc で "" になることもある）に合わせてボタンの選択を揃える。"""
+        label = TOOL_LABELS.get(self.tool_var.get(), "")
+        if self._tool_seg_var.get() != label:
+            self._tool_seg_var.set(label)
+
+    def _action_btn(self, parent, text, command, color=None, hover=None):
+        kw = {"fg_color": color, "hover_color": hover} if color else {}
+        btn = ctk.CTkButton(parent, text=text, command=command, width=60, height=34,
+                            font=ui_font(13, bold=True), **kw)
+        btn.pack(side="left", padx=3, pady=(0, 4))
+        return btn
+
+    def _build_action_tabs(self):
+        """3段目：機能ごとのタブ（最後に開いたタブを設定に保存して次回も開く）。"""
+        self.tabview = ctk.CTkTabview(self.root, height=96, command=self._on_tab_change)
+        self.tabview.pack(side="top", fill="x", padx=10, pady=(0, 0))
+        self._build_edit_tab(self.tabview.add(TAB_EDIT))
+        self._build_ocr_tab(self.tabview.add(TAB_OCR))
+        last = self.cfg.get("last_tab", TAB_EDIT)
+        self.tabview.set(last if last in (TAB_EDIT, TAB_OCR) else TAB_EDIT)
+
+    def _build_edit_tab(self, tab):
+        self.btn_undo = self._action_btn(tab, "↩ 元に戻す", self.undo, GRAY, GRAY_HOVER)
+        self._action_btn(tab, "🗑 削除", self._delete_selected)
+        self._action_btn(tab, "🧹 クリア", self.clear_canvas, GRAY, GRAY_HOVER)
+        self.btn_group = self._action_btn(tab, "🧩 1つの画像にまとめる", self.start_group_into_image_mode)
+        self.btn_trim = self._action_btn(tab, "✂ トリミング", self.start_trim_mode)
+        self._vsep(tab)
+        self._action_btn(tab, "📋 貼り付け", self.paste_from_clipboard)
+        self._action_btn(tab, "📄 コピー", self.copy_to_clipboard)
+        self._action_btn(tab, "💾 名前を付けて保存", self.save_image, GREEN, GREEN_HOVER)
+        self._btn_default_colors = {
+            btn: (btn.cget("fg_color"), btn.cget("hover_color")) for btn in (self.btn_group, self.btn_trim)
+        }
+        self._refresh_undo_btn()
+
+    def _build_ocr_tab(self, tab):
+        self._action_btn(tab, "🔤 テキスト抽出 (OCR)", self.run_ocr)
+        self.btn_ocr_region = self._action_btn(tab, "🔲 範囲を選んでOCR", self.run_ocr_region)
+        self._btn_default_colors[self.btn_ocr_region] = (
+            self.btn_ocr_region.cget("fg_color"), self.btn_ocr_region.cget("hover_color"))
+        self._vsep(tab)
+        self._action_btn(tab, "🖌 mspaintを開く", self.open_mspaint)
+        self._action_btn(tab, "✂ Snipping Tool を起動", self.launch_snipping_tool)
+        self._action_btn(tab, "📥 Snipping Tool の画像を取り込む", self.import_snipping_tool_image)
+        ctk.CTkSwitch(tab, text="📸 自動取り込み", variable=self.auto_import_var,
+                      command=self._on_auto_import_toggle, font=ui_font(13)).pack(side="right", padx=8)
+
+    def _on_tab_change(self):
+        self.cfg["last_tab"] = self.tabview.get()
+        save_config(self.cfg)
+
+    def _refresh_undo_btn(self):
+        """↩ 元に戻す：戻せるときだけオレンジ、戻せないときは灰色にする。"""
+        btn = getattr(self, "btn_undo", None)
+        if btn is None:
+            return
+        if self.undo_stack:
+            btn.configure(fg_color=ORANGE, hover_color=ORANGE_HOVER)
+        else:
+            btn.configure(fg_color=GRAY, hover_color=GRAY_HOVER)
+
+    def _set_mode_button_pressed(self, btn, pressed):
+        """範囲選択モード中のボタンをオレンジにして、モード中であることを示す。"""
+        try:
+            if pressed:
+                btn.configure(fg_color=PRESSED, hover_color=PRESSED_HOVER)
+            else:
+                fg, hover = self._btn_default_colors[btn]
+                btn.configure(fg_color=fg, hover_color=hover)
+        except Exception:
+            pass
+
+    def _build_status_bar(self):
+        """下部のステータスバー（黒い帯）。保存後は保存先のフルパスを水色の下線付き
+        リンクで表示し、ダブルクリックでそのファイルを開ける。
+          [通常メッセージ] [パス(リンク)] [ヒント]
+        既存コードの self.status_var.set("...") は通常メッセージとして動き、保存以外の
+        操作でステータスが変わるとリンク表示は自動的に消える（_on_status_var_changed）。"""
+        bar = ctk.CTkFrame(self.root, fg_color=LOG_BG, corner_radius=8)
+        bar.pack(side="bottom", fill="x", padx=10, pady=(6, 8))
+
+        self.status_label = ctk.CTkLabel(bar, textvariable=self.status_var, anchor="w",
+                                         text_color=LOG_FG, font=ui_font(12), height=26)
+        self.status_label.pack(side="left", padx=(12, 0))
+
         self.status_path_var = tk.StringVar(value="")
-        self.status_link_label = tk.Label(
-            status_bar_frame, textvariable=self.status_path_var, anchor="w",
-            fg="#0645ad", font=self._status_link_font, cursor="hand2",
+        self.status_link_label = ctk.CTkLabel(
+            bar, textvariable=self.status_path_var, anchor="w", text_color=LINK_FG,
+            font=ctk.CTkFont(family=UI_FONT, size=12, underline=True), cursor="hand2", height=26,
         )
         self.status_link_label.pack(side="left")
         self.status_link_label.bind("<Double-Button-1>", self._on_status_link_double_click)
-        # 初心者にも「ダブルクリックで開ける」と分かるよう、ツールチップ風の
-        # 案内をマウスホバー時にも出す
-        self.status_link_label.bind("<Enter>", lambda e: self.status_link_label.config(fg="#3366ff"))
-        self.status_link_label.bind("<Leave>", lambda e: self.status_link_label.config(fg="#0645ad"))
+        self.status_link_label.bind("<Enter>", lambda e: self.status_link_label.configure(text_color=LINK_HOVER_FG))
+        self.status_link_label.bind("<Leave>", lambda e: self.status_link_label.configure(text_color=LINK_FG))
 
-        # 「（ダブルクリックで開く）」ヒント文言（クリック対象ではない）
         self.status_hint_var = tk.StringVar(value="")
-        self.status_hint_label = tk.Label(
-            status_bar_frame, textvariable=self.status_hint_var, anchor="w", fg="#666666"
-        )
-        self.status_hint_label.pack(side="left")
+        ctk.CTkLabel(bar, textvariable=self.status_hint_var, anchor="w", text_color="#9e9e9e",
+                     font=ui_font(12), height=26).pack(side="left")
 
-        # status_var が変化した時に呼ばれる。保存直後のリンク表示中に
-        # 別の通常ステータス更新が起きたら、リンク表示を自動的に解除する。
         self.status_var.trace_add("write", self._on_status_var_changed)
 
-        # --- キャンバス (スクロール対応) ---
-        canvas_frame = tk.Frame(self.root)
-        canvas_frame.pack(side="top", fill="both", expand=True)
+    def _build_canvas(self):
+        """キャンバス（角丸の枠の中。縦横の CTkScrollbar 付き）。"""
+        card = ctk.CTkFrame(self.root, corner_radius=10)
+        card.pack(side="top", fill="both", expand=True, padx=10, pady=(6, 0))
+        card.grid_rowconfigure(0, weight=1)
+        card.grid_columnconfigure(0, weight=1)
 
-        h_scroll = RoundedScrollbar(canvas_frame, orient="horizontal")
-        v_scroll = RoundedScrollbar(canvas_frame, orient="vertical")
-        self.canvas = tk.Canvas(
-            canvas_frame, bg="white", cursor="cross", highlightthickness=0,
-            xscrollcommand=h_scroll.set, yscrollcommand=v_scroll.set
-        )
-        h_scroll.config(command=self.canvas.xview)
-        v_scroll.config(command=self.canvas.yview)
+        self.canvas = tk.Canvas(card, bg="white", cursor="cross", highlightthickness=0)
+        v_scroll = ctk.CTkScrollbar(card, orientation="vertical", command=self.canvas.yview)
+        h_scroll = ctk.CTkScrollbar(card, orientation="horizontal", command=self.canvas.xview)
+        self.canvas.configure(xscrollcommand=h_scroll.set, yscrollcommand=v_scroll.set)
 
-        v_scroll.pack(side="right", fill="y")
-        h_scroll.pack(side="bottom", fill="x")
-        self.canvas.pack(side="left", fill="both", expand=True)
+        self.canvas.grid(row=0, column=0, sticky="nsew", padx=(8, 0), pady=(8, 0))
+        v_scroll.grid(row=0, column=1, sticky="ns", padx=(2, 4), pady=(8, 0))
+        h_scroll.grid(row=1, column=0, sticky="ew", padx=(8, 0), pady=(2, 4))
 
+    def _bind_canvas_events(self):
         self.canvas.bind("<ButtonPress-1>", self._on_press)
         self.canvas.bind("<B1-Motion>", self._on_drag)
         self.canvas.bind("<ButtonRelease-1>", self._on_release)
@@ -1521,8 +1458,12 @@ class ScreenAnnotatorApp:
         self.canvas.bind("<Enter>", self._on_canvas_enter)
         self.canvas.bind("<Leave>", self._on_canvas_leave)
 
+    def _build_context_menu(self):
         # --- キャンバスの右クリックメニュー ---
-        self._canvas_menu = tk.Menu(self.root, tearoff=0)
+        # tk.Menu の文字は customtkinter の拡大率が効かないため、自分で拡大する
+        self._canvas_menu = tk.Menu(
+            self.root, tearoff=0, font=(UI_FONT, round(10 * self._ui_scale))
+        )
         # index 0: テキスト注釈の上で右クリックしたときだけ有効になる編集項目
         # （_show_canvas_context_menu 内で毎回 state/command を切り替える）
         label, ul = self._accel_label("テキストを編集", "1")
@@ -1584,7 +1525,7 @@ class ScreenAnnotatorApp:
         sh = self.root.winfo_screenheight()
         x = max(0, (sw - w) // 2)
         y = max(0, (sh - h) // 2)
-        self.root.geometry(f"{w}x{h}+{x}+{y}")
+        self.root.wm_geometry(f"{w}x{h}+{x}+{y}")
 
     def _monitor_work_rect(self):
         """self.root が実際にあるモニターの作業領域 (left, top, right, bottom)
@@ -1651,7 +1592,8 @@ class ScreenAnnotatorApp:
                     hwnd = self.root.winfo_id()
                 ctypes.windll.user32.ShowWindow(hwnd, SW_RESTORE)
                 left, top, right, bottom = self._monitor_work_rect()
-                self.root.geometry(f"{right - left}x{bottom - top}+{left}+{top}")
+                self.root.wm_geometry(f"{right - left}x{bottom - top}+{left}+{top}")
+                self._fit_visible_frame_to(hwnd, left, top, right, bottom)
             else:
                 # Linux/Mac 用のフォールバック
                 try:
@@ -1660,6 +1602,35 @@ class ScreenAnnotatorApp:
                     self.root.state("zoomed")
         except Exception:
             pass
+
+    def _fit_visible_frame_to(self, hwnd, left, top, right, bottom):
+        """wm_geometry() の幅・高さはウィンドウの中身（クライアント領域）の大きさのため、
+        そのままだとタイトルバーの分だけ下にはみ出し、下部のステータスバーが
+        タスクバーの裏に隠れる。見えている枠（DWM の EXTENDED_FRAME_BOUNDS）が
+        作業領域にぴったり収まるよう、はみ出した分だけ縮めて位置を合わせ直す。"""
+        try:
+            self.root.update_idletasks()
+            from ctypes import wintypes
+            vis = wintypes.RECT()
+            outer = wintypes.RECT()
+            DWMWA_EXTENDED_FRAME_BOUNDS = 9
+            if ctypes.windll.dwmapi.DwmGetWindowAttribute(
+                    wintypes.HWND(hwnd), DWMWA_EXTENDED_FRAME_BOUNDS,
+                    ctypes.byref(vis), ctypes.sizeof(vis)) != 0:
+                return
+            ctypes.windll.user32.GetWindowRect(wintypes.HWND(hwnd), ctypes.byref(outer))
+            over_w = (vis.right - vis.left) - (right - left)
+            over_h = (vis.bottom - vis.top) - (bottom - top)
+            if over_w <= 0 and over_h <= 0 and vis.left == left and vis.top == top:
+                return
+            new_w = self.root.winfo_width() - max(0, over_w)
+            new_h = self.root.winfo_height() - max(0, over_h)
+            # wm_geometry の位置は外枠（見えない枠を含む）の左上なので、見えない枠の分ずらす
+            x = left - (vis.left - outer.left)
+            y = top - (vis.top - outer.top)
+            self.root.wm_geometry(f"{new_w}x{new_h}+{x}+{y}")
+        except Exception as e:
+            _log_error("_fit_visible_frame_to", e)
 
     def _is_maximized(self) -> bool:
         """GetWindowPlacement で OS の実際の最大化状態を判定する
@@ -1749,53 +1720,90 @@ class ScreenAnnotatorApp:
         root.bind("<Configure>", _on_configure, add="+")
 
     def _set_icon_and_taskbar(self):
-        """タイトルバー・タスクバーのアイコンを設定する。
-        （ICON_PATH が無ければ _ensure_icon_file() が既定アイコンを生成する。
-        　また、iconbitmap に加えて iconphoto も併用しておくことで、環境に
-        　よっては iconbitmap 単体では反映が不安定になるケースの保険にする）
-
-        Windows では wm_iconbitmap（iconbitmap）を呼んだ直後、まだウィンドウの
-        描画・イベントループが始まっていないタイミングだと、タスクバー側の
-        アイコンが反映されずに Python の既定アイコンのまま残ってしまうことが
-        稀にある（Tk/Windows 側のタイミング依存の既知の癖）。
-        これを避けるため、初回設定に加えて after() で描画ループ開始後にも
-        同じ設定を再適用し、反映を確実にする。"""
+        """タイトルバー・タスクバーのアイコンを設定する（D:\\TOOLS\\CLAUDE.md
+        「タスクバーアイコン表示の標準方式」の完全版）。起動直後は外側フレームの
+        HWND が仮の値のことがあるため、複数のタイミングで当て直す。"""
         _ensure_icon_file()
-        if not ICON_PATH.exists():
+        self._tk_icon = ensure_tk_icon()
+        self._apply_icon()
+        for _delay in (0, 50, 150, 400, 800, 1500, 3000):
+            self.root.after(_delay, self._apply_icon)
+
+    def _apply_icon(self):
+        """ico をウィンドウ＆タスクバーアイコンに適用する。
+          (1) iconbitmap(default=...)：Tk が読める形式の ico（ensure_tk_icon）を使う。
+          (2) 実際にタイトルバー・タスクバーを持つ「外側」のフレーム HWND
+              （`wm frame`）へ、ExtractIconExW で取った HICON を WM_SETICON で送る。"""
+        icon = self._tk_icon
+        if not icon or not os.path.exists(icon):
             return
-        # ウィンドウ（HWND）が確実に生成された状態でアイコンを設定する
         try:
-            self.root.update_idletasks()
+            self.root.iconbitmap(default=icon)
+        except Exception as e:
+            _log_error("_apply_icon: iconbitmap 失敗", e)
+        if not _IS_WINDOWS:
+            return
+        try:
+            user32 = ctypes.windll.user32
+            shell32 = ctypes.windll.shell32
+            shell32.ExtractIconExW.restype = ctypes.c_uint
+            shell32.ExtractIconExW.argtypes = [
+                ctypes.c_wchar_p, ctypes.c_int,
+                ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+                ctypes.c_uint,
+            ]
+            user32.SendMessageW.restype = ctypes.c_void_p
+            user32.SendMessageW.argtypes = [
+                ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p,
+            ]
+            WM_SETICON = 0x0080
+            ICON_SMALL, ICON_BIG = 0, 1
+            # winfo_id() は「内側」の描画用 HWND のため使わない
+            frame_id_raw = self.root.tk.call("wm", "frame", self.root)
+            hwnd = ctypes.c_void_p(int(str(frame_id_raw), 16))
+            h_large = ctypes.c_void_p(0)
+            h_small = ctypes.c_void_p(0)
+            shell32.ExtractIconExW(icon, 0, ctypes.byref(h_large), ctypes.byref(h_small), 1)
+            if h_small.value:
+                user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, h_small)
+            if h_large.value:
+                user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, h_large)
+        except Exception as e:
+            _log_error("_apply_icon: WM_SETICON 失敗", e)
+
+    def _init_taskbar_watcher(self):
+        """Explorer の "TaskbarCreated" を専用スレッドの非表示ウィンドウで受け取り、
+        タスクバーが作り直されるたびにアイコンを当て直す（_TaskbarWatcherThread 参照）。"""
+        if not _IS_WINDOWS:
+            return
+        self._taskbar_watcher = _TaskbarWatcherThread(f"{APP_BASENAME}_TaskbarWatcher_{os.getpid()}")
+        self._icon_watcher_hwnd = self._taskbar_watcher.hwnd
+        if self._icon_watcher_hwnd:
+            self.root.after(300, self._poll_taskbar_watcher)
+
+    def _poll_taskbar_watcher(self):
+        """監視スレッドが "TaskbarCreated" を受け取っていたら、Tk のスレッドで処理する。"""
+        watcher = self._taskbar_watcher
+        if watcher is None or not self._icon_watcher_hwnd:
+            return                                   # 終了処理で止めた
+        if watcher.created.is_set():
+            watcher.created.clear()
+            self._on_taskbar_created()
+        try:
+            self.root.after(300, self._poll_taskbar_watcher)
         except Exception:
             pass
-        self._apply_icon_once()
-        # 描画ループ開始直後（イベントループが回り始めたタイミング）に
-        # もう一度適用する。これにより、起動直後だけタスクバーが既定の
-        # アイコンのままになる不具合を防ぐ。
-        try:
-            self.root.after(0, self._apply_icon_once)
-            # 環境によってはこの1回でも反映が間に合わないことがあるため、
-            # 少し遅らせてもう一段の保険をかけておく。
-            self.root.after(300, self._apply_icon_once)
-        except Exception as e:
-            _log_error("_set_icon_and_taskbar: after再適用の予約に失敗", e)
 
-    def _apply_icon_once(self):
-        """iconbitmap / iconphoto を1回分だけ適用する（_set_icon_and_taskbar
-        から初回適用時と after() による再適用時の両方で呼ばれる）。"""
-        if not ICON_PATH.exists():
-            return
-        try:
-            self.root.iconbitmap(default=str(ICON_PATH))
-        except Exception as e:
-            _log_error("_apply_icon_once: iconbitmap 失敗", e)
-        try:
-            icon_img = Image.open(ICON_PATH)
-            # PhotoImageへの参照をGCで消されないよう保持しておく（tkの定番の注意点）
-            self._taskbar_icon_photo = ImageTk.PhotoImage(icon_img)
-            self.root.iconphoto(True, self._taskbar_icon_photo)
-        except Exception as e:
-            _log_error("_apply_icon_once: iconphoto 失敗", e)
+    def _on_taskbar_created(self):
+        """タスクバーが作り直されたとき、アイコンを当て直し、トレイのアイコンも作り直す。"""
+        for _delay in (0, 100, 400, 1000):
+            self.root.after(_delay, self._apply_icon)
+        if self._tray_icon is not None:
+            self.root.after(50, self._recreate_tray_icon)
+
+    def _recreate_tray_icon(self):
+        self._stop_tray_icon()
+        self._create_tray_icon()
 
     # ------------------------------------------------------------------
     # 画像/キャンバス関連
@@ -1920,7 +1928,7 @@ class ScreenAnnotatorApp:
             )
             self._cursor_tip_text_id = self.canvas.create_text(
                 tx, ty, text=msg, anchor="nw", fill="white",
-                font=("Meiryo", 11, "bold"), tags=("cursor_tip",)
+                font=("Meiryo", round(11 * self._ui_scale), "bold"), tags=("cursor_tip",)
             )
         else:
             self.canvas.itemconfigure(self._cursor_tip_text_id, text=msg)
@@ -2660,12 +2668,14 @@ class ScreenAnnotatorApp:
             self.undo_stack.append(entry)
             if len(self.undo_stack) > UNDO_LIMIT:
                 self.undo_stack.pop(0)
+            self._refresh_undo_btn()
 
     def undo(self):
         if not self.undo_stack:
             self.status_var.set("これ以上元に戻せません")
             return
         entry = self.undo_stack.pop()
+        self._refresh_undo_btn()
         if "image" in entry:
             self.base_image = entry["image"]
         if "annotations" in entry:
@@ -3052,7 +3062,7 @@ class ScreenAnnotatorApp:
         result = colorchooser.askcolor(color=self.color_var.get(), title="色を選択")
         if result and result[1]:
             self.color_var.set(result[1])
-            self.color_swatch.config(bg=result[1])
+            self.color_swatch.configure(fg_color=result[1], hover_color=result[1])
             self.cfg["pen_color"] = result[1]
             save_config(self.cfg)
             self._apply_style_to_selection(color=result[1])
@@ -3098,9 +3108,11 @@ class ScreenAnnotatorApp:
         elif self.undo_stack:
             # 変更が実際には発生しなかった場合、無駄なUndo履歴を残さない
             self.undo_stack.pop()
+            self._refresh_undo_btn()
 
     def _on_auto_import_toggle(self):
-        self.cfg["auto_import"] = bool(self.auto_import_var.get())
+        self._auto_import_on = bool(self.auto_import_var.get())
+        self.cfg["auto_import"] = self._auto_import_on
         save_config(self.cfg)
 
     def _on_tool_change(self, *args):
@@ -3226,13 +3238,7 @@ class ScreenAnnotatorApp:
 
     def _set_group_button_pressed(self, pressed):
         """「1つの画像にまとめる」ボタンを、選択モード中はへこんだ見た目にする。"""
-        try:
-            if pressed:
-                self.btn_group.config(relief="sunken", bg="#a5d6a7")
-            else:
-                self.btn_group.config(relief="raised", bg=self._group_btn_default_bg)
-        except Exception:
-            pass
+        self._set_mode_button_pressed(self.btn_group, pressed)
 
     def _cancel_group_mode(self, status_msg=None):
         """「1つの画像にまとめる」の範囲選択モードを終了する。選択矩形を消し、
@@ -3356,13 +3362,7 @@ class ScreenAnnotatorApp:
 
     def _set_trim_button_pressed(self, pressed):
         """「トリミング」ボタンを、選択モード中はへこんだ見た目にする。"""
-        try:
-            if pressed:
-                self.btn_trim.config(relief="sunken", bg="#ffa726")
-            else:
-                self.btn_trim.config(relief="raised", bg=self._trim_btn_default_bg)
-        except Exception:
-            pass
+        self._set_mode_button_pressed(self.btn_trim, pressed)
 
     def _cancel_trim_mode(self, status_msg=None):
         """トリミングの範囲選択モードを終了する。選択矩形を消し、
@@ -3870,13 +3870,7 @@ class ScreenAnnotatorApp:
 
     def _set_ocr_region_button_pressed(self, pressed):
         """「範囲を選んでOCR」ボタンを、選択モード中はへこんだ見た目にする。"""
-        try:
-            if pressed:
-                self.btn_ocr_region.config(relief="sunken", bg="#cce5ff")
-            else:
-                self.btn_ocr_region.config(relief="raised", bg=self._ocr_region_btn_default_bg)
-        except Exception:
-            pass
+        self._set_mode_button_pressed(self.btn_ocr_region, pressed)
 
     def _cancel_ocr_region_mode(self, status_msg=None):
         """範囲選択OCRモードを終了する。選択矩形を消し、カーソル/ポップ表示を
@@ -3940,27 +3934,24 @@ class ScreenAnnotatorApp:
     def _show_ocr_progress_dialog(self):
         if self._ocr_progress_dlg is not None:
             return
-        dlg = tk.Toplevel(self.root)
-        dlg.title("OCR処理中")
-        dlg.resizable(False, False)
-        dlg.transient(self.root)
+        dlg = self._new_dialog("OCR処理中")
         # 処理完了まではユーザーが閉じられないようにする
         dlg.protocol("WM_DELETE_WINDOW", lambda: None)
 
+        body = ctk.CTkFrame(dlg, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=18, pady=16)
         self._ocr_progress_msg_var = tk.StringVar(value="準備しています...")
-        tk.Label(
-            dlg, textvariable=self._ocr_progress_msg_var, anchor="w",
-            width=48, wraplength=360, justify="left"
-        ).pack(fill="x", padx=16, pady=(16, 8))
+        ctk.CTkLabel(body, textvariable=self._ocr_progress_msg_var, anchor="w", justify="left",
+                     width=360, wraplength=360, font=ui_font(13)).pack(fill="x", pady=(0, 10))
 
-        pb = ttk.Progressbar(dlg, mode="indeterminate", length=340)
-        pb.pack(padx=16, pady=(0, 16))
-        pb.start(12)
+        pb = ctk.CTkProgressBar(body, mode="indeterminate", width=360)
+        pb.pack()
+        pb.start()
         self._ocr_progress_pb = pb
 
         self._center_dialog(dlg)
+        dlg.deiconify()
         self._attach_follow(dlg)
-
         self._ocr_progress_dlg = dlg
 
     def _set_ocr_progress_message(self, msg):
@@ -4233,37 +4224,33 @@ class ScreenAnnotatorApp:
         self._show_ocr_result_dialog(text)
 
     def _show_ocr_result_dialog(self, text):
-        dlg = tk.Toplevel(self.root)
-        dlg.title("抽出されたテキスト")
-        dlg.transient(self.root)
+        dlg = self._new_dialog("抽出されたテキスト", resizable=True)
 
-        tk.Label(dlg, text="抽出されたテキスト（クリップボードにコピー済みです）:", anchor="w").pack(
-            fill="x", padx=10, pady=(10, 4)
-        )
+        body = ctk.CTkFrame(dlg, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=14, pady=12)
+        ctk.CTkLabel(body, text="📋 抽出されたテキスト（クリップボードにコピー済みです）",
+                     anchor="w", font=ui_font(13, bold=True)).pack(fill="x", pady=(0, 6))
 
-        text_frame = tk.Frame(dlg)
-        text_frame.pack(fill="both", expand=True, padx=10, pady=4)
-        scroll = RoundedScrollbar(text_frame, orient="vertical")
-        scroll.pack(side="right", fill="y")
-        text_widget = tk.Text(text_frame, wrap="word", yscrollcommand=scroll.set, font=("Meiryo", 11))
-        text_widget.pack(side="left", fill="both", expand=True)
-        scroll.config(command=text_widget.yview)
+        btns = ctk.CTkFrame(body, fg_color="transparent")
+        btns.pack(side="bottom", fill="x", pady=(8, 0))
+        text_widget = ctk.CTkTextbox(body, wrap="word", font=ui_font(14))
+        text_widget.pack(fill="both", expand=True)
         text_widget.insert("1.0", text)
 
-        btn_frame = tk.Frame(dlg)
-        btn_frame.pack(fill="x", padx=10, pady=(4, 10))
-        tk.Button(
-            btn_frame, text="クリップボードにコピー",
-            command=lambda: self.copy_text_to_clipboard(text_widget.get("1.0", "end-1c"))
+        ctk.CTkButton(
+            btns, text="📄 クリップボードにコピー",
+            command=lambda: self.copy_text_to_clipboard(text_widget.get("1.0", "end-1c")),
         ).pack(side="left")
-        tk.Button(
-            btn_frame, text="テキストファイルとして保存",
-            command=lambda: self._save_ocr_text(text_widget.get("1.0", "end-1c"))
+        ctk.CTkButton(
+            btns, text="💾 テキストファイルとして保存", fg_color=GREEN, hover_color=GREEN_HOVER,
+            command=lambda: self._save_ocr_text(text_widget.get("1.0", "end-1c")),
         ).pack(side="left", padx=(6, 0))
-        tk.Button(btn_frame, text="閉じる", command=dlg.destroy).pack(side="right")
+        ctk.CTkButton(btns, text="閉じる", width=90, fg_color=GRAY, hover_color=GRAY_HOVER,
+                      command=dlg.destroy).pack(side="right")
 
         dlg.bind("<Escape>", lambda e: dlg.destroy())
-        self._center_dialog(dlg, 520, 420)
+        self._center_dialog(dlg, 560, 440)
+        dlg.deiconify()
         self._attach_follow(dlg)
 
     def _save_ocr_text(self, text):
@@ -4300,7 +4287,9 @@ class ScreenAnnotatorApp:
         def worker():
             while not self._watcher_stop.is_set():
                 try:
-                    if self.auto_import_var.get():
+                    # Tk の変数は別スレッドから読めない（ダイアログ表示中などに
+                    # RuntimeError になる）ため、普通の変数に写した値を読む
+                    if self._auto_import_on:
                         data = None
                         try:
                             data = ImageGrab.grabclipboard()
@@ -4470,16 +4459,19 @@ class ScreenAnnotatorApp:
         （winfo_reqwidth/reqheight）が実際のウィンドウサイズと一致しないことが
         あるため）。省略時は従来通り自然サイズを基準に位置のみ設定する。"""
         dlg.update_idletasks()
-        dw = width if width is not None else dlg.winfo_reqwidth()
-        dh = height if height is not None else dlg.winfo_reqheight()
+        # width/height は拡大率 100% のときの大きさで受け取り、実ピクセルに直す
+        # （CTkToplevel の geometry() は幅・高さを拡大するため wm_geometry() を使う）
+        scale = ui_scale(dlg)
+        dw = int(width * scale) if width is not None else dlg.winfo_reqwidth()
+        dh = int(height * scale) if height is not None else dlg.winfo_reqheight()
         px, py = self.root.winfo_rootx(), self.root.winfo_rooty()
         pw, ph = self.root.winfo_width(), self.root.winfo_height()
         x = px + max(0, (pw - dw) // 2)
         y = py + max(0, (ph - dh) // 2)
         if width is not None and height is not None:
-            dlg.geometry(f"{dw}x{dh}+{x}+{y}")
+            dlg.wm_geometry(f"{dw}x{dh}+{x}+{y}")
         else:
-            dlg.geometry(f"+{x}+{y}")
+            dlg.wm_geometry(f"+{x}+{y}")
 
     def _attach_follow(self, sub):
         """サブGUI(sub)をメインGUI(self.root)の移動・リサイズに追従させ、
@@ -4515,38 +4507,73 @@ class ScreenAnnotatorApp:
 
         sub.bind("<Destroy>", _on_sub_destroy, add="+")
 
+    def _new_dialog(self, title, resizable=False):
+        """サブGUI（CTkToplevel）を作る。中身を作ってから _show_dialog() で中央に出す。
+        resizable() は1回だけ呼ぶこと（CTkToplevel は呼ぶたびに 10ms 後にウィンドウを
+        一度隠して出し直すため、続けて2回呼ぶと隠れたまま戻らなくなる）。"""
+        dlg = ctk.CTkToplevel(self.root)
+        dlg.withdraw()
+        dlg.title(title)
+        dlg.resizable(resizable, resizable)
+        dlg.transient(self.root)
+        apply_dialog_icon(dlg)
+        return dlg
+
+    def _show_dialog(self, dlg):
+        """サブGUIをメインGUI中央に出し、閉じるまで待つ（モーダル）。"""
+        self._center_dialog(dlg)
+        dlg.deiconify()
+        self._attach_follow(dlg)
+        dlg.after(10, lambda: self._safe_grab(dlg))
+        dlg.wait_window()
+
+    @staticmethod
+    def _safe_grab(dlg):
+        try:
+            if dlg.winfo_exists():
+                dlg.grab_set()
+        except tk.TclError:
+            pass
+
+    @staticmethod
+    def _section(parent, title, note=None):
+        box = ctk.CTkFrame(parent, corner_radius=8)
+        box.pack(fill="x", pady=(0, 10))
+        ctk.CTkLabel(box, text=title, font=ui_font(13, bold=True), anchor="w").pack(fill="x", padx=12, pady=(8, 2))
+        if note:
+            ctk.CTkLabel(box, text=note, text_color=MUTED, anchor="w").pack(fill="x", padx=12, pady=(0, 4))
+        return box
+
+    def _dialog_ok_cancel(self, parent, on_ok, on_cancel):
+        btns = ctk.CTkFrame(parent, fg_color="transparent")
+        btns.pack(pady=(4, 0))
+        ctk.CTkButton(btns, text="OK", width=110, command=on_ok,
+                      fg_color=GREEN, hover_color=GREEN_HOVER).pack(side="left", padx=6)
+        ctk.CTkButton(btns, text="キャンセル", width=110, command=on_cancel,
+                      fg_color=GRAY, hover_color=GRAY_HOVER).pack(side="left", padx=6)
+
     def _open_settings_dialog(self):
         """「⚙設定」ボタン押下時の処理。タイトルバーの閉じるボタン（×）を
         押したときの挙動（🗂トレイに格納 / ⏻完全終了）を選択させるサブGUI。
         設定は close_button_behavior キーとして CONFIG_PATH（スタートアップ
         起動方法の設定と同じ設定ファイル）に保存する。"""
-        dlg = tk.Toplevel(self.root)
-        dlg.title(f"{APP_BASENAME} 設定")
-        dlg.resizable(False, False)
-        dlg.transient(self.root)
-        if ICON_PATH.exists():
-            try:
-                dlg.iconbitmap(str(ICON_PATH))
-            except Exception:
-                pass
+        dlg = self._new_dialog(f"{APP_BASENAME} — 設定")
+        body = ctk.CTkFrame(dlg, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=16, pady=16)
 
-        tk.Label(
-            dlg, text="タイトルバーの閉じるボタン（×）の挙動", font=("", 10, "bold"), anchor="w"
-        ).pack(padx=18, pady=(16, 4), fill="x")
-        tk.Label(
-            dlg, text="ウィンドウ右上の × を押したときの動作を選んでください。",
-            anchor="w", fg="#555555"
-        ).pack(padx=18, pady=(0, 12), fill="x")
-
+        box = self._section(body, "✖ タイトルバーの閉じるボタン（×）の挙動",
+                            "ウィンドウ右上の × を押したときの動作を選んでください。")
         behavior_var = tk.StringVar(value=self.cfg.get("close_button_behavior", "tray"))
-        radio_frame = tk.Frame(dlg)
-        radio_frame.pack(padx=18, pady=(0, 14), anchor="w")
-        tk.Radiobutton(
-            radio_frame, text="🗂 トレイに格納", variable=behavior_var, value="tray", anchor="w"
-        ).pack(anchor="w", pady=2)
-        tk.Radiobutton(
-            radio_frame, text="⏻ 完全終了", variable=behavior_var, value="exit", anchor="w"
-        ).pack(anchor="w", pady=2)
+        ctk.CTkRadioButton(box, text="🗂 トレイに格納", variable=behavior_var,
+                           value="tray").pack(anchor="w", padx=16, pady=2)
+        ctk.CTkRadioButton(box, text="⏻ 完全終了", variable=behavior_var,
+                           value="exit").pack(anchor="w", padx=16, pady=(2, 10))
+
+        if _IS_WINDOWS:
+            box2 = self._section(body, "🚀 スタートアップ",
+                                 "登録したショートカットをエクスプローラーで確認できます。")
+            ctk.CTkButton(box2, text="📂 スタートアップフォルダを開く",
+                          command=self._open_startup_folder).pack(anchor="w", padx=16, pady=(2, 10))
 
         def _ok():
             self.cfg["close_button_behavior"] = behavior_var.get()
@@ -4554,26 +4581,9 @@ class ScreenAnnotatorApp:
             self.status_var.set("設定を保存しました")
             dlg.destroy()
 
-        def _cancel():
-            dlg.destroy()
-
-        if _IS_WINDOWS:
-            tk.Frame(dlg, height=1, bg="#cccccc").pack(fill="x", padx=18, pady=(0, 12))
-            tk.Button(
-                dlg, text="📂 スタートアップフォルダを開く",
-                command=self._open_startup_folder,
-            ).pack(padx=18, pady=(0, 14), anchor="w")
-
-        btn_frame = tk.Frame(dlg)
-        btn_frame.pack(pady=(0, 16))
-        tk.Button(btn_frame, text="OK", width=10, command=_ok).pack(side="left", padx=6)
-        tk.Button(btn_frame, text="キャンセル", width=10, command=_cancel).pack(side="left", padx=6)
-
-        dlg.protocol("WM_DELETE_WINDOW", _cancel)
-        self._center_dialog(dlg)
-        self._attach_follow(dlg)
-        dlg.grab_set()
-        dlg.wait_window()
+        self._dialog_ok_cancel(body, _ok, dlg.destroy)
+        dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
+        self._show_dialog(dlg)
 
     def _open_startup_folder(self):
         """Windowsのスタートアップフォルダ（shell:startup）をエクスプローラーで開く。"""
@@ -4589,55 +4599,51 @@ class ScreenAnnotatorApp:
     def _update_startup_btn(self):
         """スタートアップ登録ボタンの表示を、現在の登録状態に合わせて更新する。"""
         if not _IS_WINDOWS:
-            self.btn_startup.set_enabled(False)
+            self.btn_startup.configure(text="☆スタートアップ登録", state="disabled")
             return
-        if StartupManager.is_registered():
-            self.btn_startup.update_style(
-                text="スタートアップ登録済み", icon="✓",
-                bg="#1f3d2a", hover_bg="#2a4f38", press_bg="#173323", fg="#8ef2a8",
-            )
+        registered = StartupManager.is_registered()
+        self._startup_registered_state = registered
+        if registered:
+            self.btn_startup.configure(text="✓ スタートアップ登録済み",
+                                       fg_color=GREEN, hover_color=GREEN_HOVER)
         else:
-            self.btn_startup.update_style(
-                text="スタートアップに登録", icon="☆",
-                bg="#2c3750", hover_bg="#3b4a68", press_bg="#232c40", fg="#e8ecf5",
-            )
+            theme = ctk.ThemeManager.theme["CTkButton"]
+            self.btn_startup.configure(text="☆スタートアップ登録",
+                                       fg_color=theme["fg_color"], hover_color=theme["hover_color"])
+
+    def _poll_startup_status(self):
+        """スタートアップフォルダのショートカットを外部（エクスプローラー等）で
+        消した／足した場合も、ボタンの表示を実際の登録状態に合わせる（2秒ごと）。"""
+        if not _IS_WINDOWS:
+            return
+        try:
+            if StartupManager.is_registered() != self._startup_registered_state:
+                self._update_startup_btn()
+        except Exception as e:
+            _log_error("_poll_startup_status", e)
+        try:
+            self.root.after(2000, self._poll_startup_status)
+        except Exception:
+            pass
 
     def _prompt_startup_mode(self):
         """スタートアップへの新規登録時に、PC起動時の挙動
         （タスクトレイに格納 / GUIを画面に表示）を選ばせるサブGUI。
         OK押下時は True（タスクトレイ格納）/ False（GUI表示）を返し、
         キャンセル時は None を返す。"""
-        dlg = tk.Toplevel(self.root)
-        dlg.title("スタートアップ登録")
-        dlg.resizable(False, False)
-        dlg.transient(self.root)
-        if ICON_PATH.exists():
-            try:
-                dlg.iconbitmap(str(ICON_PATH))
-            except Exception:
-                pass
+        dlg = self._new_dialog("スタートアップ登録")
+        body = ctk.CTkFrame(dlg, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=16, pady=16)
 
-        tk.Label(
-            dlg, text="PC起動時の動作を選んでください", font=("", 10, "bold"), anchor="w"
-        ).pack(padx=18, pady=(16, 4), fill="x")
-        tk.Label(
-            dlg, text=f"スタートアップから {APP_BASENAME} が自動起動する際の挙動です。",
-            anchor="w", fg="#555555"
-        ).pack(padx=18, pady=(0, 12), fill="x")
-
+        box = self._section(body, "🚀 PC起動時の動作を選んでください",
+                            f"スタートアップから {APP_BASENAME} が自動起動する際の挙動です。")
         mode_var = tk.StringVar(
             value="tray" if bool(self.cfg.get("startup_minimized", True)) else "gui"
         )
-        radio_frame = tk.Frame(dlg)
-        radio_frame.pack(padx=18, pady=(0, 14), anchor="w")
-        tk.Radiobutton(
-            radio_frame, text="🗂 タスクトレイに格納して起動する",
-            variable=mode_var, value="tray", anchor="w"
-        ).pack(anchor="w", pady=2)
-        tk.Radiobutton(
-            radio_frame, text="🪟 GUI を画面に出現させる",
-            variable=mode_var, value="gui", anchor="w"
-        ).pack(anchor="w", pady=2)
+        ctk.CTkRadioButton(box, text="🗂 タスクトレイに格納して起動する", variable=mode_var,
+                           value="tray").pack(anchor="w", padx=16, pady=2)
+        ctk.CTkRadioButton(box, text="🪟 GUI を画面に出現させる", variable=mode_var,
+                           value="gui").pack(anchor="w", padx=16, pady=(2, 10))
 
         result = {"value": None}
 
@@ -4645,20 +4651,9 @@ class ScreenAnnotatorApp:
             result["value"] = (mode_var.get() == "tray")
             dlg.destroy()
 
-        def _cancel():
-            result["value"] = None
-            dlg.destroy()
-
-        btn_frame = tk.Frame(dlg)
-        btn_frame.pack(pady=(0, 16))
-        tk.Button(btn_frame, text="OK", width=10, command=_ok).pack(side="left", padx=6)
-        tk.Button(btn_frame, text="キャンセル", width=10, command=_cancel).pack(side="left", padx=6)
-
-        dlg.protocol("WM_DELETE_WINDOW", _cancel)
-        self._center_dialog(dlg)
-        self._attach_follow(dlg)
-        dlg.grab_set()
-        dlg.wait_window()
+        self._dialog_ok_cancel(body, _ok, dlg.destroy)
+        dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
+        self._show_dialog(dlg)
         return result["value"]
 
     def _toggle_startup(self):
@@ -4699,9 +4694,12 @@ class ScreenAnnotatorApp:
         # は、先に必ず停止してから新しく作る。これを怠ると「トレイに格納」
         # を繰り返すたびにアイコンが増え続けるバグになる。
         self._stop_tray_icon()
-
         self.root.withdraw()
+        self._create_tray_icon()
+        self.status_var.set("トレイに格納しました")
 
+    def _create_tray_icon(self):
+        """タスクトレイのアイコンを作って、別スレッドで動かす。"""
         try:
             if ICON_PATH.exists():
                 with Image.open(ICON_PATH) as _im:
@@ -4722,7 +4720,6 @@ class ScreenAnnotatorApp:
 
         self._tray_thread = threading.Thread(target=run_tray, daemon=True)
         self._tray_thread.start()
-        self.status_var.set("トレイに格納しました")
 
     def _stop_tray_icon(self):
         """保持中のトレイアイコンがあれば停止して破棄する。
@@ -4743,8 +4740,13 @@ class ScreenAnnotatorApp:
         停止されずに残ってしまい、その後「トレイに格納」を押すたびに
         アイコンが増え続ける不具合の原因になっていた。ウィンドウが可視に
         なったこの時点で確実にトレイアイコンを片付けることで解消する。"""
-        if event.widget is self.root and self._tray_icon is not None:
+        if event.widget is not self.root:
+            return
+        if self._tray_icon is not None:
             self._stop_tray_icon()
+        # Tk は画面を出し直すときにアイコンを空に戻すことがあるため、当て直す
+        for _delay in (0, 100, 400):
+            self.root.after(_delay, self._apply_icon)
 
     def _tray_restore(self, icon=None, item=None):
         self._stop_tray_icon()
@@ -4759,6 +4761,33 @@ class ScreenAnnotatorApp:
         self._set_icon_and_taskbar()
         self.root.lift()
         self.root.focus_force()
+
+    def _restart(self):
+        """🔁再起動：ミューテックスを先に解放 → 同じ起動方法で新しいプロセスを起動
+        （--minimized は外す）→ 自分を終了する（順序を逆にしてはならない）。"""
+        global _single_instance_mutex_handle
+        if not messagebox.askyesno(WINDOW_TITLE, f"{APP_BASENAME} を再起動しますか？", parent=self.root):
+            return
+        # 1. 新しいプロセスより先にミューテックスを解放する（逆だと新プロセスが即終了する）
+        if _IS_WINDOWS and _single_instance_mutex_handle:
+            try:
+                ctypes.windll.kernel32.CloseHandle(_single_instance_mutex_handle)
+            except Exception as e:
+                _log_error("_restart: ミューテックスの解放に失敗", e)
+            _single_instance_mutex_handle = None
+        # 2. 同じ起動方法で新しいプロセスを起動する（--minimized は引き継がない）
+        restart_args = [a for a in sys.argv[1:] if a != "--minimized"]
+        if getattr(sys, "frozen", False):
+            cmd = [sys.executable] + restart_args
+        else:
+            cmd = [sys.executable, str(SELF_PATH)] + restart_args
+        try:
+            subprocess.Popen(cmd, cwd=str(BASE_DIR), close_fds=True)
+        except Exception as e:
+            messagebox.showerror(WINDOW_TITLE, f"再起動できませんでした:\n{e}", parent=self.root)
+            return
+        # 3. 自分を終了する（⏻完全終了と同じ終了処理）
+        self.on_close()
 
     def _tray_quit(self, icon=None, item=None):
         self._stop_tray_icon()
@@ -4864,6 +4893,9 @@ class ScreenAnnotatorApp:
     # ------------------------------------------------------------------
     def on_close(self):
         self._watcher_stop.set()
+        if self._taskbar_watcher is not None:
+            self._taskbar_watcher.stop()
+        self._icon_watcher_hwnd = None
         if self._tray_icon:
             try:
                 self._tray_icon.stop()
@@ -4915,7 +4947,9 @@ def main():
         except Exception:
             pass
 
-    root = tk.Tk()
+    ctk.set_appearance_mode("System")
+    ctk.set_default_color_theme("blue")
+    root = ctk.CTk()
     app = ScreenAnnotatorApp(root, start_minimized=start_minimized)
     root.mainloop()
 

@@ -1,5 +1,25 @@
 # -*- coding: utf-8 -*-
 """
+TaskManager  v2.0.1  2026/12/19_16:12:02
+  - 一覧・ログ・右クリックメニューの文字を大きくした。画面の拡大率（150% など）が
+    一覧（ttk）とログの文字に反映されていなかったため、tk の scaling を拡大率に合わせた。
+    ログの文字は 9→10pt にした。列の幅も拡大率に合わせる（設定には拡大率 100% の値で保存）。
+
+TaskManager  v2.0.0  2026/12/19_16:05:14
+  - GUIを MotionX と同じデザインにした（customtkinter）。上部の5つのボタン、
+    「🐍 Pythonのみ」「🖥 すべてのプロセス」のタブ、検索欄・更新間隔・最前面の切り替え、
+    角丸の一覧（CPU 30% 以上はオレンジ、すべての表示では Python を青で表示）、
+    一覧の下の件数表示、緑の「タスクの終了」「プロセスツリーの終了」ボタン、
+    下部のログ欄にした。メニューバーはなくし、その中身は画面のボタンとスイッチに移した。
+  - タスクバーにアイコンが出ない不具合を直した。トレイから戻すなど画面を出し直すと、
+    Tk がアイコンを空に戻していた。画面が出るたび（<Map>）にアイコンを当て直す。
+    また TaskManager.ico は PNG 形式の 256px だけで Tk の iconbitmap が読めないため、
+    一時フォルダに Tk が読める形式（16〜256px）の ico を作って使う（元の ico は変えない）。
+  - 🔁再起動ボタンを追加した（ミューテックスを先に解放してから新しいプロセスを起動。
+    --minimized は引き継がない）。
+  - スタートアップ登録ボタンの表示を、2秒ごとに実際の登録状態へ合わせるようにした。
+  - 通常起動時は、画面を一度だけ最前面に出す（0.5秒後に解除）。
+
 TaskManager  v1.3.5  2026/12/13_14:16:43
   - タスクバー監視用の非表示ウィンドウ（TaskbarCreated）を専用スレッドで動かすようにした。
     Tk と同じスレッドで作っていたため、エクスプローラーが再起動してタスクバーが
@@ -101,6 +121,7 @@ for _pip, _imp in (
     ("pystray", "pystray"),
     ("Pillow", "PIL"),
     ("pywin32", "win32api"),
+    ("customtkinter", "customtkinter"),
 ):
     _ensure_package(_pip, _imp)
 
@@ -113,6 +134,11 @@ from datetime import datetime
 import tkinter as tk
 from tkinter import ttk, messagebox
 from tkinter import font as tkfont
+
+import customtkinter as ctk
+
+ctk.set_appearance_mode("System")
+ctk.set_default_color_theme("blue")
 
 try:
     import psutil
@@ -157,14 +183,17 @@ def get_self_path():
 BASE_DIR = get_base_dir()
 APP_NAME = get_app_name()
 SELF_PATH = get_self_path()
-APP_VERSION = "1.3.5"
+APP_VERSION = "2.0.1"
 TITLE = f"{APP_NAME}  v{APP_VERSION}"
 CONFIG_PATH = os.path.join(BASE_DIR, f"{APP_NAME}_config.json")
 SETTINGS_PATH = os.path.join(BASE_DIR, f"{APP_NAME}_settings.json")
 ICON_PATH = os.path.join(BASE_DIR, f"{APP_NAME}.ico")
+# Tk の iconbitmap は PNG 形式の ico を読めないため、一時フォルダに Tk が読める
+# 形式（BMP・16〜256px）へ変換した ico を作って使う（元の ico は変えない）。
+TK_ICON_PATH = os.path.join(os.environ.get("TEMP") or BASE_DIR, f"{APP_NAME}_tk_icon.ico")
 
 DEFAULT_CONFIG = {
-    "geometry": "1180x620+120+80",
+    "geometry": "1240x760+120+60",
     "refresh_interval_sec": 2,
     "python_only": True,
     "always_on_top": False,
@@ -603,6 +632,64 @@ def collect_processes(python_only=True):
 
 
 # ---------------------------------------------------------------------------
+# アイコン（Tk が読める形式の ico を用意する）
+# ---------------------------------------------------------------------------
+def ensure_tk_icon():
+    """{APP_NAME}.ico（PNG 形式の 256px だけでも可）から、Tk の iconbitmap と
+    ExtractIconExW が読める BMP 形式・複数サイズの ico を一時フォルダに作る。
+    元の ico が新しくなったときだけ作り直す。使える ico のパスを返す（無ければ None）。"""
+    if not os.path.exists(ICON_PATH):
+        return None
+    try:
+        if (os.path.exists(TK_ICON_PATH)
+                and os.path.getmtime(TK_ICON_PATH) >= os.path.getmtime(ICON_PATH)):
+            return TK_ICON_PATH
+        with PilImage.open(ICON_PATH) as im:
+            img = im.convert("RGBA")
+        sizes = [(n, n) for n in (16, 20, 24, 32, 40, 48, 64, 128, 256)]
+        img.save(TK_ICON_PATH, format="ICO", sizes=sizes, bitmap_format="bmp")
+        return TK_ICON_PATH
+    except Exception:
+        return ICON_PATH
+
+
+# ---------------------------------------------------------------------------
+# 配色（ダーク/ライトで tk ウィジェットの色を合わせる。MotionX と同じ）
+# ---------------------------------------------------------------------------
+def _palette():
+    dark = ctk.get_appearance_mode() == "Dark"
+    return {
+        "list_bg": "#2b2b2b" if dark else "#ffffff",
+        "list_fg": "#ffffff" if dark else "#1a1a1a",
+        "head_bg": "#3a3a3a" if dark else "#e4e4e4",
+        "select": "#1f6aa5",
+        "hot": "#ffb454" if dark else "#c25e00",
+        "python": "#7cc4ff" if dark else "#1565c0",
+        "error": "#ff6b6b",
+        "done": "#8fd694",
+        "muted": "#9e9e9e",
+        "log_bg": "#161616",
+        "log_fg": "#d4d4d4",
+    }
+
+
+FONT_LIST = ("Meiryo", 10)
+FONT_HEAD = ("Meiryo", 10, "bold")
+FONT_LOG = ("Meiryo", 10)
+GREEN, GREEN_HOVER = "#2e7d32", "#256428"
+RED, RED_HOVER = "#b23b3b", "#8e2e2e"
+TAB_PYTHON = "🐍 Pythonのみ"
+TAB_ALL = "🖥 すべてのプロセス"
+HOT_CPU = 30.0          # この CPU% 以上の行をオレンジで表示する
+ROW_HEIGHT = 28
+LOG_MAX_LINES = 500
+
+
+def bold_font(size=13):
+    return ctk.CTkFont(family="Meiryo", size=size, weight="bold")
+
+
+# ---------------------------------------------------------------------------
 # メインアプリ
 # ---------------------------------------------------------------------------
 class TaskManagerApp:
@@ -622,46 +709,47 @@ class TaskManagerApp:
         self.root = root
         self.cfg = load_config()
         self.settings = load_settings()
+        self.colors = _palette()
         self.sort_col = "cpu"
         self.sort_reverse = True
         self.rows_cache = []
         self._stop = False
         self._tray_icon = None
-        # "TaskbarCreated" 監視用の非表示ウィンドウ（v1.3.3・_init_taskbar_watcher）
+        self._startup_registered_state = None
         self._icon_watcher_hwnd = None
         self._icon_watcher_msg_id = None
+        self._tk_icon = ensure_tk_icon()
 
         self.root.title(TITLE)
         try:
             self.root.geometry(self.cfg.get("geometry", DEFAULT_CONFIG["geometry"]))
         except Exception:
             pass
-        self.root.minsize(760, 400)
+        self.root.minsize(900, 520)
 
-        # タスクバー／タイトルバーへのアイコン反映（v1.3.3・Finder.pyw と同方式）。
-        # Tk()生成直後は「wm frame」が返す実フレームHWNDがまだ「仮」の値の
-        # ことがあり、その後イベントループが一度でも回ると本物のHWNDへ
-        # 切り替わることがあるため、起動直後の複数タイミングで繰り返し
-        # 再適用する。さらに、エクスプローラーのタスクバー初期化が
-        # それより遅れるケース（ログイン直後の自動起動等）に備え、
-        # "TaskbarCreated" 監視で恒久的にカバーする。
+        # タスクバー／タイトルバーへのアイコン反映。起動直後は「wm frame」の HWND が
+        # 仮の値のことがあるので何度か当て直し、画面が出るたび（<Map>）にも当て直す。
         self._apply_icon()
         for _delay in (0, 50, 150, 400, 800, 1500, 3000):
             self.root.after(_delay, self._apply_icon)
+        self.root.bind("<Map>", self._on_root_map, add="+")
         self._init_taskbar_watcher()
 
         self.python_only_var = tk.BooleanVar(value=self.cfg.get("python_only", True))
         self.always_on_top_var = tk.BooleanVar(value=self.cfg.get("always_on_top", False))
-        self.interval_var = tk.StringVar(value=str(self.cfg.get("refresh_interval_sec", 2)))
+        self.interval_var = tk.StringVar(value=self._interval_text(self.cfg.get("refresh_interval_sec", 2)))
         self.search_var = tk.StringVar()
 
         if self.always_on_top_var.get():
             self.root.attributes("-topmost", True)
 
-        self._build_menu()
+        self._setup_tree_style()
         self._build_toolbar()
+        self._build_tabs()
+        self._build_controls()
         self._build_tree()
-        self._build_statusbar()
+        self._build_action_buttons()
+        self._build_log()
 
         self.root.protocol("WM_DELETE_WINDOW", self._on_close_button)
 
@@ -678,37 +766,46 @@ class TaskManagerApp:
         self.refresh_thread = threading.Thread(target=self._refresh_loop, daemon=True)
         self.refresh_thread.start()
 
+        self._update_startup_btn()
+        self.root.after(2000, self._poll_startup_status)
+
         # PC起動時など --minimized 指定時はトレイに格納してGUIを出さない
         if minimized and TRAY_AVAILABLE:
             self.root.after(100, self.root.withdraw)
+        else:
+            self.root.lift()
+            self.root.attributes("-topmost", True)
+            self.root.after(500, self._restore_topmost)
+        self._log(f"{APP_NAME} v{APP_VERSION} を起動しました。")
 
-    # -- 初期化系 -----------------------------------------------------
+    @staticmethod
+    def _interval_text(value):
+        try:
+            return f"{int(float(value))}秒"
+        except Exception:
+            return "2秒"
+
+    def _interval_seconds(self):
+        try:
+            return float(self.interval_var.get().replace("秒", ""))
+        except Exception:
+            return 2.0
+
+    def _restore_topmost(self):
+        self.root.attributes("-topmost", bool(self.always_on_top_var.get()))
+
+    # -- アイコン -------------------------------------------------------
     def _apply_icon(self):
-        """{APP_NAME}.ico をウィンドウ＆タスクバーアイコンに適用する
-        （v1.3.3・D:\\TOOLS\\Finder\\Finder.pyw と同方式）。
-
-          (1) iconbitmap(default=...) をまず試す（互換のため残す）。
-          (2) Windows版Tkinterのトップレベルウィンドウは、winfo_id() が
-              返すHWND（Tkの描画用「内側」ウィンドウ）と、実際にOSの
-              タイトルバー・タスクバーが認識する「外側」のフレームHWND
-              が別物になっていることがあるため、`self.root.tk.call('wm',
-              'frame', self.root)` で取得した実フレームHWNDへ WM_SETICON
-              を送る。
-          (3) .ico からのHICON取得は、手動リサイズを伴うLoadImageWでは
-              なく、Explorer自身が同じ用途で使っているExtractIconExW
-              （ico内の複数解像度から適切なものを選ぶ抽出専用API）で
-              行う。
-          (4) Tk()生成直後は(2)の「外側フレームHWND」がまだ「仮」の値を
-              返すことがあり、その後イベントループが一度でも回ると実際
-              にOSが使う「本物」のHWNDへ切り替わることがある。そのため
-              __init__側で起動直後の複数タイミングに本メソッドを繰り返し
-              呼び、どこかのタイミングで必ず確定後のHWNDを捉えて適用
-              されるようにしている。
+        """ico をウィンドウ＆タスクバーアイコンに適用する。
+          (1) iconbitmap(default=...)：Tk が読める形式の ico（ensure_tk_icon）を使う。
+          (2) 実際にタイトルバー・タスクバーを持つ「外側」のフレーム HWND
+              （`wm frame`）へ、ExtractIconExW で取った HICON を WM_SETICON で送る。
         """
-        if not os.path.exists(ICON_PATH):
+        icon = self._tk_icon
+        if not icon or not os.path.exists(icon):
             return
         try:
-            self.root.iconbitmap(default=ICON_PATH)
+            self.root.iconbitmap(default=icon)
         except Exception:
             pass
         if sys.platform != "win32":
@@ -728,20 +825,41 @@ class TaskManagerApp:
             ]
             WM_SETICON = 0x0080
             ICON_SMALL, ICON_BIG = 0, 1
-            # winfo_id() は「内側」の描画用HWNDのため使わない。実際に
-            # タイトルバー／タスクバーを持つ「外側」フレームHWNDは Tcl の
-            # `wm frame` コマンドで取得する。
             frame_id_raw = self.root.tk.call('wm', 'frame', self.root)
             hwnd = ctypes.c_void_p(int(str(frame_id_raw), 16))
             h_large = ctypes.c_void_p(0)
             h_small = ctypes.c_void_p(0)
-            shell32.ExtractIconExW(ICON_PATH, 0, ctypes.byref(h_large), ctypes.byref(h_small), 1)
+            shell32.ExtractIconExW(icon, 0, ctypes.byref(h_large), ctypes.byref(h_small), 1)
             if h_small.value:
                 user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, h_small)
             if h_large.value:
                 user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, h_large)
         except Exception:
             pass
+
+    def _on_root_map(self, event):
+        """画面が出たとき（起動・トレイからの復帰・最小化からの復帰）にアイコンを当て直す。
+        Tk は画面を出し直すときにアイコンを空に戻すことがあるため。"""
+        if event.widget is not self.root:
+            return
+        for _delay in (0, 100, 400):
+            self.root.after(_delay, self._apply_icon)
+
+    def _apply_icon_to(self, win):
+        """サブGUI（CTkToplevel）にアイコンを当てる。CTkToplevel は 200ms 後に
+        既定のアイコンを付けるため、それより後にも当て直す。"""
+        icon = self._tk_icon
+        if not icon:
+            return
+
+        def _set():
+            try:
+                if win.winfo_exists():
+                    win.iconbitmap(icon)
+            except Exception:
+                pass
+        for _delay in (0, 250, 600):
+            win.after(_delay, _set)
 
     def _init_taskbar_watcher(self):
         """Explorer の "TaskbarCreated" を専用スレッドの非表示ウィンドウで受け取り、
@@ -771,12 +889,7 @@ class TaskManagerApp:
             pass
 
     def _on_taskbar_created(self, hwnd, msg, wparam, lparam):
-        """"TaskbarCreated" 受信時のハンドラ（別スレッドではなく、Tkと
-        同じメインスレッドのメッセージポンプから呼ばれる）。エクスプロー
-        ラーのタスクバー再構築直後は反映が不安定なことがあるため、即時に
-        加えて数回遅延実行し直して確実性を高める。システムトレイアイコン
-        も同時に消えるため、常駐中であれば作り直す（_recreate_tray_icon）。
-        """
+        """タスクバーが作り直されたとき、アイコンを当て直し、トレイのアイコンも作り直す。"""
         try:
             for _delay in (0, 100, 400, 1000):
                 self.root.after(_delay, self._apply_icon)
@@ -787,8 +900,6 @@ class TaskManagerApp:
         return 0
 
     def _recreate_tray_icon(self):
-        """Explorerのタスクバー再作成でシステムトレイアイコンも消えるため、
-        既存のトレイアイコンを停止してから作り直す（v1.3.3）。"""
         old = self._tray_icon
         self._tray_icon = None
         if old is not None:
@@ -805,159 +916,193 @@ class TaskManagerApp:
     def _attach_follow(self, sub, parent=None):
         attach_follow(self.root, sub, parent or self.root)
 
-    def _build_menu(self):
-        menubar = tk.Menu(self.root)
+    # -- 画面の組み立て ---------------------------------------------------
+    def _match_tk_scaling(self):
+        """画面の拡大率を tk の文字（ttk の一覧・ログ・メニュー）にも反映する。
+        customtkinter の部品は自分で拡大するが、tk の文字は拡大されないため。"""
+        try:
+            self.root.tk.call("tk", "scaling", self._ui_scale() * 96 / 72)
+        except Exception:
+            pass
 
-        file_menu = tk.Menu(menubar, tearoff=0)
-        file_menu.add_command(label="今すぐ更新", command=self.manual_refresh)
-        file_menu.add_separator()
-        file_menu.add_command(label="終了", command=self._confirm_full_exit)
-        menubar.add_cascade(label="ファイル", menu=file_menu)
+    def _setup_tree_style(self):
+        c = self.colors
+        self._match_tk_scaling()
+        scale = self._ui_scale()
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        style.configure("TM.Treeview", background=c["list_bg"], fieldbackground=c["list_bg"],
+                        foreground=c["list_fg"], rowheight=int(ROW_HEIGHT * scale),
+                        font=FONT_LIST, borderwidth=0)
+        style.map("TM.Treeview", background=[("selected", c["select"])],
+                  foreground=[("selected", "#ffffff")])
+        style.configure("TM.Treeview.Heading", background=c["head_bg"], foreground=c["list_fg"],
+                        font=FONT_HEAD, relief="flat", padding=(6, 4))
+        style.map("TM.Treeview.Heading", background=[("active", c["select"])])
+        style.layout("TM.Treeview", [("TM.Treeview.treearea", {"sticky": "nswe"})])
 
-        view_menu = tk.Menu(menubar, tearoff=0)
-        view_menu.add_checkbutton(
-            label="常に最前面に表示",
-            variable=self.always_on_top_var,
-            command=self.toggle_topmost,
-        )
-        view_menu.add_checkbutton(
-            label="Pythonプロセスのみ表示",
-            variable=self.python_only_var,
-            command=self.manual_refresh,
-        )
-        menubar.add_cascade(label="表示", menu=view_menu)
-
-        help_menu = tk.Menu(menubar, tearoff=0)
-        help_menu.add_command(label="バージョン情報", command=self.show_about)
-        menubar.add_cascade(label="ヘルプ", menu=help_menu)
-
-        self.root.config(menu=menubar)
+    def _ui_scale(self):
+        try:
+            return float(ctk.ScalingTracker.get_window_scaling(self.root))
+        except Exception:
+            return 1.0
 
     def _build_toolbar(self):
-        bar = ttk.Frame(self.root, padding=(8, 6))
-        bar.pack(side="top", fill="x")
+        """上部の標準ボタン5点セット（右寄せ。左から
+        🔁再起動 → ⚙設定 → ☆スタートアップ登録 → 📂このファイルの場所を開く → ⏻完全終了）"""
+        bar = ctk.CTkFrame(self.root, fg_color="transparent")
+        bar.pack(fill="x", padx=10, pady=(10, 0))
+        # pack(side="right") は右から積まれるため逆順で追加する
+        ctk.CTkButton(bar, text="⏻完全終了", width=90, command=self._confirm_full_exit,
+                      fg_color=RED, hover_color=RED_HOVER).pack(side="right")
+        ctk.CTkButton(bar, text="📂このファイルの場所を開く", width=180,
+                      command=self.open_self_file_location).pack(side="right", padx=(6, 6))
+        self.startup_btn = ctk.CTkButton(bar, text="", width=170, command=self._toggle_startup)
+        self.startup_btn.pack(side="right", padx=(6, 0))
+        ctk.CTkButton(bar, text="⚙設定", width=70,
+                      command=self._open_settings).pack(side="right", padx=(6, 0))
+        ctk.CTkButton(bar, text="🔁再起動", width=80,
+                      command=self._restart).pack(side="right", padx=(6, 0))
 
-        ttk.Checkbutton(
-            bar,
-            text="Pythonプロセスのみ表示",
-            variable=self.python_only_var,
-            command=self.manual_refresh,
-        ).pack(side="left")
+    def _build_tabs(self):
+        """「🐍 Pythonのみ」「🖥 すべてのプロセス」の切り替え（最後の表示を設定に保存）。"""
+        self.tabview = ctk.CTkTabview(self.root, height=48, command=self._on_tab_change)
+        self.tabview.pack(fill="x", padx=10, pady=(4, 0))
+        self.tabview.add(TAB_PYTHON)
+        self.tabview.add(TAB_ALL)
+        self.tabview.set(TAB_PYTHON if self.python_only_var.get() else TAB_ALL)
+        for name, text in ((TAB_PYTHON, "起動中の Python スクリプト（.py / .pyw）だけを表示します。"),
+                           (TAB_ALL, "すべてのプロセスを表示します。Python のプロセスは青で表示します。")):
+            ctk.CTkLabel(self.tabview.tab(name), text=text, text_color=self.colors["muted"],
+                         anchor="w").pack(fill="x", padx=6)
 
-        ttk.Label(bar, text="   検索:").pack(side="left")
-        entry = ttk.Entry(bar, textvariable=self.search_var, width=22)
-        entry.pack(side="left", padx=(2, 10))
+    def _build_controls(self):
+        row = ctk.CTkFrame(self.root, fg_color="transparent")
+        row.pack(fill="x", padx=12, pady=(8, 0))
+        ctk.CTkLabel(row, text="🔍").pack(side="left")
+        entry = ctk.CTkEntry(row, textvariable=self.search_var, width=260,
+                             placeholder_text="名前・パス・PID で絞り込み")
+        entry.pack(side="left", padx=(4, 14))
         entry.bind("<KeyRelease>", lambda e: self.apply_filter())
 
-        ttk.Label(bar, text="更新間隔(秒):").pack(side="left")
-        interval_box = ttk.Combobox(
-            bar,
-            textvariable=self.interval_var,
-            values=["1", "2", "3", "5", "10"],
-            width=4,
-            state="readonly",
-        )
-        interval_box.pack(side="left", padx=(2, 10))
-        interval_box.bind("<<ComboboxSelected>>", self.on_interval_change)
+        ctk.CTkLabel(row, text="更新間隔").pack(side="left")
+        ctk.CTkSegmentedButton(row, values=["1秒", "2秒", "3秒", "5秒", "10秒"],
+                               variable=self.interval_var,
+                               command=self.on_interval_change).pack(side="left", padx=(6, 14))
+        ctk.CTkButton(row, text="🔄 今すぐ更新", width=120,
+                      command=self.manual_refresh).pack(side="left")
 
-        ttk.Button(bar, text="今すぐ更新", command=self.manual_refresh).pack(
-            side="left", padx=(0, 10)
-        )
-
-        # ── GUI上部・右寄せの標準4点ボタン ──────────────────────────
-        # 表示順（左→右）: ⚙設定 → ☆スタートアップ登録 → 📂このファイルの
-        # 場所を開く → ⏻完全終了。side="right" は packした順に右端から
-        # 詰まっていくため、逆順（⏻ → 📂 → ☆ → ⚙）にpackする。
-        ttk.Button(
-            bar, text="⏻ 完全終了", command=self._confirm_full_exit
-        ).pack(side="right", padx=(4, 0))
-
-        ttk.Button(
-            bar, text="📂 このファイルの場所を開く", command=self.open_self_file_location
-        ).pack(side="right", padx=(4, 0))
-
-        self.startup_btn = ttk.Button(bar, text="", command=self._toggle_startup)
-        self.startup_btn.pack(side="right", padx=(4, 0))
-        self._update_startup_btn()
-
-        ttk.Button(bar, text="⚙ 設定", command=self._open_settings).pack(
-            side="right", padx=(4, 0)
-        )
-
-        # ── 既存の業務系ボタン（標準4点セットの左側に配置） ────────────
-        ttk.Button(
-            bar, text="プロセスツリーの終了", command=self.kill_selected_tree
-        ).pack(side="right", padx=(4, 10))
-        ttk.Button(
-            bar, text="タスクの終了", command=self.kill_selected
-        ).pack(side="right", padx=(4, 0))
+        ctk.CTkSwitch(row, text="📌 常に最前面", variable=self.always_on_top_var,
+                      command=self.toggle_topmost).pack(side="right")
 
     def _build_tree(self):
-        frame = ttk.Frame(self.root)
-        frame.pack(side="top", fill="both", expand=True, padx=8, pady=(0, 4))
+        c = self.colors
+        ctk.CTkLabel(self.root, text="行を選んで下のボタンで終了／右クリックでメニュー／"
+                                     "ダブルクリックで詳細／Delete キーで終了／見出しをクリックで並べ替え",
+                     text_color=c["muted"], anchor="w").pack(fill="x", padx=14, pady=(8, 2))
 
-        col_ids = [c[0] for c in self.COLUMNS]
-        self.tree = ttk.Treeview(
-            frame, columns=col_ids, show="headings", selectmode="extended"
-        )
+        self.count_label = ctk.CTkLabel(self.root, text="", font=bold_font(13), anchor="w")
+        frame = ctk.CTkFrame(self.root, fg_color=c["list_bg"], corner_radius=8)
+        frame.pack(fill="both", expand=True, padx=10)
+
+        col_ids = [col[0] for col in self.COLUMNS]
+        self.tree = ttk.Treeview(frame, columns=col_ids, show="headings",
+                                 style="TM.Treeview", selectmode="extended")
         widths = self.cfg.get("column_widths", DEFAULT_CONFIG["column_widths"])
+        scale = self._ui_scale()
         for cid, label, anchor in self.COLUMNS:
-            self.tree.heading(
-                cid, text=label, command=lambda c=cid: self.sort_by(c)
-            )
-            # stretch=False にすることで、ウィンドウ幅に合わせて列が縮められず
-            # 横スクロールで最後（フルパスの末尾）まで確実に表示できるようにする
-            self.tree.column(
-                cid, width=widths.get(cid, 100), anchor=anchor, stretch=False
-            )
+            self.tree.heading(cid, text=label, anchor=anchor if anchor != "e" else "e",
+                              command=lambda col=cid: self.sort_by(col))
+            # stretch=False：列を縮めず、横スクロールでフルパスの末尾まで見られるようにする
+            self.tree.column(cid, width=int(widths.get(cid, 100) * scale), minwidth=int(50 * scale),
+                             anchor=anchor, stretch=False)
 
-        vsb = ttk.Scrollbar(frame, orient="vertical", command=self.tree.yview)
-        hsb = ttk.Scrollbar(frame, orient="horizontal", command=self.tree.xview)
+        vsb = ctk.CTkScrollbar(frame, command=self.tree.yview)
+        hsb = ctk.CTkScrollbar(frame, orientation="horizontal", command=self.tree.xview)
         self.tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
-
-        self.tree.grid(row=0, column=0, sticky="nsew")
-        vsb.grid(row=0, column=1, sticky="ns")
-        hsb.grid(row=1, column=0, sticky="ew")
+        self.tree.grid(row=0, column=0, sticky="nsew", padx=(8, 0), pady=(8, 0))
+        vsb.grid(row=0, column=1, sticky="ns", padx=(0, 4), pady=6)
+        hsb.grid(row=1, column=0, sticky="ew", padx=(8, 0), pady=(0, 4))
         frame.rowconfigure(0, weight=1)
         frame.columnconfigure(0, weight=1)
+
+        self.tree.tag_configure("hot", foreground=c["hot"])
+        self.tree.tag_configure("python", foreground=c["python"])
 
         self.tree.bind("<Double-1>", self.show_detail)
         self.tree.bind("<Button-3>", self.show_context_menu)
         self.tree.bind("<Delete>", lambda e: self.kill_selected())
         self.tree.bind("<Control-a>", self._select_all_rows)
         self.tree.bind("<Control-A>", self._select_all_rows)
+        self.tree.bind("<<TreeviewSelect>>", lambda e: self._update_action_buttons())
 
+        self.count_label.pack(fill="x", padx=14, pady=(6, 0))
         self._build_context_menu()
 
     def _build_context_menu(self):
-        self.ctx_menu = tk.Menu(self.root, tearoff=0)
-        self.ctx_menu.add_command(label="タスクの終了", command=self.kill_selected)
-        self.ctx_menu.add_command(
-            label="プロセスツリーの終了", command=self.kill_selected_tree
-        )
+        self.ctx_menu = tk.Menu(self.root, tearoff=0, font=FONT_LIST)
+        self.ctx_menu.add_command(label="⛔ タスクの終了", command=self.kill_selected)
+        self.ctx_menu.add_command(label="🌲 プロセスツリーの終了", command=self.kill_selected_tree)
         self.ctx_menu.add_separator()
 
-        prio_menu = tk.Menu(self.ctx_menu, tearoff=0)
+        prio_menu = tk.Menu(self.ctx_menu, tearoff=0, font=FONT_LIST)
         for label in PRIORITY_MAP_JA:
-            prio_menu.add_command(
-                label=label, command=lambda l=label: self.set_priority(l)
-            )
-        self.ctx_menu.add_cascade(label="優先度の設定", menu=prio_menu)
+            prio_menu.add_command(label=label, command=lambda l=label: self.set_priority(l))
+        self.ctx_menu.add_cascade(label="⚡ 優先度の設定", menu=prio_menu)
 
         self.ctx_menu.add_separator()
-        self.ctx_menu.add_command(
-            label="ファイルの場所を開く", command=self.open_file_location
-        )
-        self.ctx_menu.add_command(
-            label="フルパスをコピー", command=self.copy_path
-        )
-        self.ctx_menu.add_command(label="詳細を表示", command=self.show_detail)
+        self.ctx_menu.add_command(label="📂 ファイルの場所を開く", command=self.open_file_location)
+        self.ctx_menu.add_command(label="📋 フルパスをコピー", command=self.copy_path)
+        self.ctx_menu.add_command(label="ℹ 詳細を表示", command=self.show_detail)
 
-    def _build_statusbar(self):
-        self.status_var = tk.StringVar(value="準備中...")
-        bar = ttk.Frame(self.root, relief="sunken", padding=(6, 3))
-        bar.pack(side="bottom", fill="x")
-        ttk.Label(bar, textvariable=self.status_var).pack(side="left")
+    def _build_action_buttons(self):
+        row = ctk.CTkFrame(self.root, fg_color="transparent")
+        row.pack(fill="x", padx=10, pady=(8, 0))
+        row.columnconfigure((0, 1), weight=1, uniform="act")
+        self.kill_btn = ctk.CTkButton(row, text="⛔ タスクの終了", height=44, font=bold_font(15),
+                                      command=self.kill_selected)
+        self.kill_btn.grid(row=0, column=0, sticky="ew", padx=(0, 4))
+        self.kill_tree_btn = ctk.CTkButton(row, text="🌲 プロセスツリーの終了", height=44,
+                                           font=bold_font(15), command=self.kill_selected_tree)
+        self.kill_tree_btn.grid(row=0, column=1, sticky="ew", padx=(4, 0))
+        self._update_action_buttons()
+
+    def _update_action_buttons(self):
+        """行が選ばれているときだけ終了ボタンを押せるようにする（押せないときは灰色）。"""
+        has_sel = bool(self.tree.selection()) if hasattr(self, "tree") else False
+        for btn in (getattr(self, "kill_btn", None), getattr(self, "kill_tree_btn", None)):
+            if btn is None:
+                continue
+            if has_sel:
+                btn.configure(state="normal", fg_color=GREEN, hover_color=GREEN_HOVER)
+            else:
+                btn.configure(state="disabled", fg_color="gray50")
+
+    def _build_log(self):
+        c = self.colors
+        self.log_box = ctk.CTkTextbox(self.root, height=110, fg_color=c["log_bg"],
+                                      text_color=c["log_fg"], font=ctk.CTkFont(family="Meiryo", size=12),
+                                      corner_radius=8, wrap="none")
+        self.log_box.pack(fill="x", padx=10, pady=(8, 10))
+        inner = self.log_box._textbox
+        inner.configure(font=FONT_LOG)
+        inner.tag_configure("ok", foreground=c["done"])
+        inner.tag_configure("ng", foreground=c["error"])
+        self.log_box.configure(state="disabled")
+
+    def _log(self, msg, kind=""):
+        """ログ欄に1行足す。kind="ok" は緑、"ng" は赤。"""
+        try:
+            stamp = datetime.now().strftime("%H:%M:%S")
+            self.log_box.configure(state="normal")
+            self.log_box._textbox.insert("end", f"[{stamp}] {msg}\n", kind or ())
+            lines = int(self.log_box._textbox.index("end-1c").split(".")[0])
+            if lines > LOG_MAX_LINES:
+                self.log_box._textbox.delete("1.0", f"{lines - LOG_MAX_LINES}.0")
+            self.log_box._textbox.see("end")
+            self.log_box.configure(state="disabled")
+        except Exception:
+            pass
 
     # -- 更新ループ -----------------------------------------------------
     def _refresh_loop(self):
@@ -969,24 +1114,27 @@ class TaskManagerApp:
                 except Exception:
                     pass
         while not self._stop:
-            try:
-                interval = float(self.interval_var.get())
-            except Exception:
-                interval = 2.0
             self._do_refresh()
-            time.sleep(max(1.0, interval))
+            time.sleep(max(1.0, self._interval_seconds()))
 
     def manual_refresh(self):
         threading.Thread(target=self._do_refresh, daemon=True).start()
 
-    def on_interval_change(self, event=None):
+    def on_interval_change(self, value=None):
         pass  # ループが次周回で新しい値を読みに行く
+
+    def _on_tab_change(self):
+        self.python_only_var.set(self.tabview.get() == TAB_PYTHON)
+        self.manual_refresh()
 
     def _do_refresh(self):
         python_only = self.python_only_var.get()
         rows = collect_processes(python_only=python_only)
         self.rows_cache = rows
-        self.root.after(0, self.apply_filter)
+        try:
+            self.root.after(0, self.apply_filter)
+        except Exception:
+            pass
 
     def apply_filter(self):
         keyword = self.search_var.get().strip().lower()
@@ -1024,7 +1172,24 @@ class TaskManagerApp:
         else:
             self.sort_col = col
             self.sort_reverse = False
+        self._update_sort_headings()
         self.apply_filter()
+
+    def _update_sort_headings(self):
+        """並べ替え中の列の見出しに ▲／▼ を付ける。"""
+        for cid, label, _ in self.COLUMNS:
+            mark = (" ▼" if self.sort_reverse else " ▲") if cid == self.sort_col else ""
+            self.tree.heading(cid, text=label + mark)
+
+    def _row_tags(self, r, python_only):
+        try:
+            if float(r.get("cpu", 0) or 0) >= HOT_CPU:
+                return ("hot",)
+        except Exception:
+            pass
+        if not python_only and is_python_process(r.get("proc", "")):
+            return ("python",)
+        return ()
 
     def _render_rows(self, rows):
         selected_pids = set()
@@ -1034,38 +1199,38 @@ class TaskManagerApp:
             except Exception:
                 pass
 
+        python_only = self.python_only_var.get()
         self.tree.delete(*self.tree.get_children())
-        py_count = 0
+        py_count = hot_count = 0
         for r in rows:
             if is_python_process(r.get("proc", "")):
                 py_count += 1
+            tags = self._row_tags(r, python_only)
+            if "hot" in tags:
+                hot_count += 1
             values = [r.get(c[0], "") for c in self.COLUMNS]
             iid = str(r.get("pid"))
-            self.tree.insert("", "end", iid=iid, values=values)
+            self.tree.insert("", "end", iid=iid, values=values, tags=tags)
             if r.get("pid") in selected_pids:
                 self.tree.selection_add(iid)
 
         self._autofit_path_column(rows)
+        self._update_sort_headings()
+        self._update_action_buttons()
 
         total = len(self.rows_cache)
         now = datetime.now().strftime("%H:%M:%S")
-        self.status_var.set(
-            f"表示中: {len(rows)}件  /  Python: {py_count}件  /  全プロセス: {total}件"
-            f"   最終更新: {now}"
+        self.count_label.configure(
+            text=f"表示 {len(rows)} 件 / 全 {total} 件　🐍 Python {py_count}　"
+                 f"🔥 CPU{int(HOT_CPU)}%以上 {hot_count}　🕒 {now} 更新"
         )
 
     def _autofit_path_column(self, rows):
-        """フルパス列の幅を実際の文字列に合わせて自動拡張する。
-        ttk.Treeview は列幅より長いテキストを枠内で切り詰めて表示するだけで、
-        横スクロールしても切れた部分が見える様にはならない。そのため、
-        表示中の最長パスに合わせて列幅そのものを広げることで、
-        横スクロールバーで右へ動かせば末尾まで確認できる様にする。"""
+        """フルパス列の幅を、表示中の最長パスに合わせて広げる（横スクロールで末尾まで見える）。"""
         if not rows:
             return
         try:
-            style = ttk.Style()
-            font_name = style.lookup("Treeview", "font") or "TkDefaultFont"
-            f = tkfont.nametofont(font_name) if font_name in tkfont.names() else tkfont.Font(font=font_name)
+            f = tkfont.Font(font=FONT_LIST)
         except Exception:
             f = tkfont.nametofont("TkDefaultFont")
 
@@ -1074,9 +1239,8 @@ class TaskManagerApp:
             return
         needed = f.measure(max_text) + 24  # 左右の余白分
         current = self.tree.column("path", "width")
-        min_width = 300
-        max_width = 2000  # 極端に長いパスで暴走しない様に上限を設定
-        target = max(min_width, min(needed, max_width))
+        scale = self._ui_scale()
+        target = int(max(300 * scale, min(needed, 2000 * scale)))  # 極端に長いパスで暴走しない様に上限を設定
         if target > current:
             self.tree.column("path", width=target)
 
@@ -1100,8 +1264,7 @@ class TaskManagerApp:
         if not sel:
             return None
         vals = self.tree.item(sel[0], "values")
-        row = {c[0]: v for c, v in zip(self.COLUMNS, vals)}
-        return row
+        return {c[0]: v for c, v in zip(self.COLUMNS, vals)}
 
     def _selected_labels(self):
         """選択中の各行について、確認メッセージに表示する名前
@@ -1110,8 +1273,7 @@ class TaskManagerApp:
         for iid in self.tree.selection():
             vals = self.tree.item(iid, "values")
             row = {c[0]: v for c, v in zip(self.COLUMNS, vals)}
-            label = row.get("script") or row.get("proc") or f"PID {iid}"
-            labels.append(label)
+            labels.append(row.get("script") or row.get("proc") or f"PID {iid}")
         return labels
 
     @staticmethod
@@ -1121,24 +1283,61 @@ class TaskManagerApp:
             return labels[0]
         return "\n".join(f"・{label}" for label in labels)
 
+    def _select_next_after_removal(self, removed_pids):
+        """終了した行の次の行を選択状態にする（CLAUDE.md「リストから外したあとは次のアイテム」）。"""
+        children = list(self.tree.get_children())
+        if not children:
+            return None
+        idx = [children.index(str(p)) for p in removed_pids if str(p) in children]
+        return min(idx) if idx else None
+
+    def _reselect_index(self, index):
+        if index is None:
+            return
+        children = list(self.tree.get_children())
+        if not children:
+            return
+        iid = children[min(index, len(children) - 1)]
+        self.tree.selection_set(iid)
+        self.tree.focus(iid)
+        self.tree.see(iid)
+        self.tree.focus_set()
+
+    def _after_kill(self, pids, index):
+        """終了後に一覧を更新し、外した行の次の行を選ぶ。"""
+        def _work():
+            self._do_refresh_sync()
+            self.root.after(0, lambda: self._reselect_index(index))
+        threading.Thread(target=_work, daemon=True).start()
+
+    def _do_refresh_sync(self):
+        rows = collect_processes(python_only=self.python_only_var.get())
+        self.rows_cache = rows
+        done = threading.Event()
+
+        def _apply():
+            self.apply_filter()
+            done.set()
+        self.root.after(0, _apply)
+        done.wait(5)
+
     # -- アクション -----------------------------------------------------
     def kill_selected(self):
         pids = self._selected_pids()
         if not pids:
-            messagebox.showinfo(APP_NAME, "終了するプロセスを選択してください。")
+            messagebox.showinfo(APP_NAME, "終了するプロセスを選択してください。", parent=self.root)
             return
         labels = self._selected_labels()
         if len(labels) == 1:
             confirm_msg = f"{labels[0]} のプロセスを終了しますか？"
         else:
-            confirm_msg = (
-                f"以下の {len(labels)} 件のプロセスを終了しますか？\n\n"
-                + self._format_target_names(labels)
-            )
-        if not messagebox.askyesno(APP_NAME, confirm_msg):
+            confirm_msg = (f"以下の {len(labels)} 件のプロセスを終了しますか？\n\n"
+                           + self._format_target_names(labels))
+        if not messagebox.askyesno(APP_NAME, confirm_msg, parent=self.root):
             return
+        index = self._select_next_after_removal(pids)
         errors = []
-        for pid in pids:
+        for pid, label in zip(pids, labels):
             try:
                 p = psutil.Process(pid)
                 p.terminate()
@@ -1146,29 +1345,31 @@ class TaskManagerApp:
                     p.wait(timeout=2)
                 except psutil.TimeoutExpired:
                     p.kill()
+                self._log(f"✔ 終了しました：{label}（PID {pid}）", "ok")
             except Exception as e:
                 errors.append(f"PID {pid}: {e}")
+                self._log(f"✖ 終了できませんでした：{label}（PID {pid}） {e}", "ng")
         if errors:
-            messagebox.showwarning(APP_NAME, "一部終了できませんでした:\n" + "\n".join(errors))
-        self.manual_refresh()
+            messagebox.showwarning(APP_NAME, "一部終了できませんでした:\n" + "\n".join(errors),
+                                   parent=self.root)
+        self._after_kill(pids, index)
 
     def kill_selected_tree(self):
         pids = self._selected_pids()
         if not pids:
-            messagebox.showinfo(APP_NAME, "終了するプロセスを選択してください。")
+            messagebox.showinfo(APP_NAME, "終了するプロセスを選択してください。", parent=self.root)
             return
         labels = self._selected_labels()
         if len(labels) == 1:
             confirm_msg = f"{labels[0]} のプロセスと、その子プロセスをすべて終了しますか？"
         else:
-            confirm_msg = (
-                f"以下の {len(labels)} 件のプロセスと、その子プロセスをすべて終了しますか？\n\n"
-                + self._format_target_names(labels)
-            )
-        if not messagebox.askyesno(APP_NAME, confirm_msg):
+            confirm_msg = (f"以下の {len(labels)} 件のプロセスと、その子プロセスをすべて終了しますか？\n\n"
+                           + self._format_target_names(labels))
+        if not messagebox.askyesno(APP_NAME, confirm_msg, parent=self.root):
             return
+        index = self._select_next_after_removal(pids)
         errors = []
-        for pid in pids:
+        for pid, label in zip(pids, labels):
             try:
                 parent = psutil.Process(pid)
                 children = parent.children(recursive=True)
@@ -1178,38 +1379,44 @@ class TaskManagerApp:
                     except Exception:
                         pass
                 parent.terminate()
-                gone, alive = psutil.wait_procs(children + [parent], timeout=2)
+                _gone, alive = psutil.wait_procs(children + [parent], timeout=2)
                 for p in alive:
                     try:
                         p.kill()
                     except Exception:
                         pass
+                self._log(f"✔ 終了しました：{label}（PID {pid}）と子プロセス {len(children)} 件", "ok")
             except Exception as e:
                 errors.append(f"PID {pid}: {e}")
+                self._log(f"✖ 終了できませんでした：{label}（PID {pid}） {e}", "ng")
         if errors:
-            messagebox.showwarning(APP_NAME, "一部終了できませんでした:\n" + "\n".join(errors))
-        self.manual_refresh()
+            messagebox.showwarning(APP_NAME, "一部終了できませんでした:\n" + "\n".join(errors),
+                                   parent=self.root)
+        self._after_kill(pids, index)
 
     def set_priority(self, label_ja):
         pids = self._selected_pids()
         if not pids:
-            messagebox.showinfo(APP_NAME, "対象プロセスを選択してください。")
+            messagebox.showinfo(APP_NAME, "対象プロセスを選択してください。", parent=self.root)
             return
         const_name = PRIORITY_MAP_JA.get(label_ja)
         if not const_name or not hasattr(psutil, const_name):
             messagebox.showwarning(
-                APP_NAME, "この環境では優先度の変更に対応していません（Windows専用機能です）。"
-            )
+                APP_NAME, "この環境では優先度の変更に対応していません（Windows専用機能です）。",
+                parent=self.root)
             return
         value = getattr(psutil, const_name)
         errors = []
         for pid in pids:
             try:
                 psutil.Process(pid).nice(value)
+                self._log(f"✔ 優先度を「{label_ja}」にしました（PID {pid}）", "ok")
             except Exception as e:
                 errors.append(f"PID {pid}: {e}")
+                self._log(f"✖ 優先度を変えられませんでした（PID {pid}） {e}", "ng")
         if errors:
-            messagebox.showwarning(APP_NAME, "一部設定できませんでした:\n" + "\n".join(errors))
+            messagebox.showwarning(APP_NAME, "一部設定できませんでした:\n" + "\n".join(errors),
+                                   parent=self.root)
         self.manual_refresh()
 
     def open_file_location(self):
@@ -1218,19 +1425,19 @@ class TaskManagerApp:
             return
         path = row.get("path") or ""
         if not path or path.startswith("-m") or not os.path.exists(path):
-            messagebox.showinfo(APP_NAME, "このプロセスのファイルパスは取得できません。")
+            messagebox.showinfo(APP_NAME, "このプロセスのファイルパスは取得できません。", parent=self.root)
             return
         try:
             subprocess.run(["explorer", "/select,", os.path.normpath(path)])
         except Exception as e:
-            messagebox.showerror(APP_NAME, f"開けませんでした:\n{e}")
+            messagebox.showerror(APP_NAME, f"開けませんでした:\n{e}", parent=self.root)
 
     def open_self_file_location(self):
         """このツール自身(TaskManager.pyw / exe)の場所をエクスプローラーで開き、
         自分自身のファイルを選択状態にすると同時に、自分自身のフルパスを
         クリップボードにコピーする（この2つの動作は必ずセットで実行する）。"""
         if not os.path.exists(SELF_PATH):
-            messagebox.showinfo(APP_NAME, "このファイルの場所を取得できません。")
+            messagebox.showinfo(APP_NAME, "このファイルの場所を取得できません。", parent=self.root)
             return
         try:
             self.root.clipboard_clear()
@@ -1239,9 +1446,9 @@ class TaskManagerApp:
             pass
         try:
             subprocess.run(["explorer", "/select,", os.path.normpath(SELF_PATH)])
-            self.status_var.set(f"このファイルの場所を開き、パスをコピーしました: {SELF_PATH}")
+            self._log(f"このファイルの場所を開き、パスをコピーしました：{SELF_PATH}")
         except Exception as e:
-            messagebox.showerror(APP_NAME, f"開けませんでした:\n{e}")
+            messagebox.showerror(APP_NAME, f"開けませんでした:\n{e}", parent=self.root)
 
     def copy_path(self):
         row = self._selected_row()
@@ -1250,16 +1457,14 @@ class TaskManagerApp:
         path = row.get("path") or ""
         self.root.clipboard_clear()
         self.root.clipboard_append(path)
-        self.status_var.set("フルパスをクリップボードにコピーしました。")
+        self._log(f"フルパスをコピーしました：{path}")
 
     def show_detail(self, event=None):
         row = self._selected_row()
         if not row:
             return
-        lines = []
-        for cid, label, _ in self.COLUMNS:
-            lines.append(f"{label}: {row.get(cid, '')}")
-        messagebox.showinfo(f"詳細情報 (PID {row.get('pid')})", "\n".join(lines))
+        lines = [f"{label}: {row.get(cid, '')}" for cid, label, _ in self.COLUMNS]
+        messagebox.showinfo(f"詳細情報 (PID {row.get('pid')})", "\n".join(lines), parent=self.root)
 
     def show_context_menu(self, event):
         iid = self.tree.identify_row(event.y)
@@ -1269,131 +1474,123 @@ class TaskManagerApp:
             self.ctx_menu.tk_popup(event.x_root, event.y_root)
 
     def toggle_topmost(self):
-        self.root.attributes("-topmost", self.always_on_top_var.get())
+        self.root.attributes("-topmost", bool(self.always_on_top_var.get()))
 
-    def show_about(self):
-        messagebox.showinfo(
-            APP_NAME,
-            f"{APP_NAME}  バージョン {APP_VERSION}\n\n"
-            "起動中のPythonスクリプト(.py/.pyw)をプロセス一覧から検出し、\n"
-            "終了・優先度変更などタスクマネージャー相当の操作を行うツールです。\n\n"
-            f"設定ファイル:\n{CONFIG_PATH}",
-        )
+    # -- サブGUI共通 -------------------------------------------------------
+    def _new_dialog(self, title):
+        dlg = ctk.CTkToplevel(self.root)
+        dlg.withdraw()
+        dlg.title(title)
+        dlg.resizable(False, False)
+        dlg.transient(self.root)
+        self._apply_icon_to(dlg)
+        return dlg
+
+    def _show_dialog(self, dlg):
+        self._center_dialog(dlg)
+        dlg.deiconify()
+        self._attach_follow(dlg)
+        dlg.after(10, dlg.grab_set)
+        dlg.wait_window()
+
+    @staticmethod
+    def _section(parent, title):
+        box = ctk.CTkFrame(parent, corner_radius=8)
+        box.pack(fill="x", pady=(0, 10))
+        ctk.CTkLabel(box, text=title, font=bold_font(13), anchor="w").pack(fill="x", padx=12, pady=(8, 4))
+        return box
 
     # -- ⚙設定ダイアログ -------------------------------------------------
     def _open_settings(self):
-        dlg = tk.Toplevel(self.root)
-        dlg.title(f"{APP_NAME} — 設定")
-        dlg.resizable(False, False)
-        dlg.grab_set()
-        dlg.transient(self.root)
-        if os.path.exists(ICON_PATH):
-            try:
-                dlg.iconbitmap(ICON_PATH)
-            except Exception:
-                pass
+        if self.root.state() == "withdrawn":
+            self._show_window()
+        dlg = self._new_dialog(f"{APP_NAME} — 設定")
+        body = ctk.CTkFrame(dlg, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=16, pady=16)
 
-        frame = ttk.Frame(dlg, padding=16)
-        frame.pack(fill="both", expand=True)
-
-        ttk.Label(
-            frame, text="タイトルバーの閉じるボタン（×）の挙動",
-            font=("", 10, "bold"),
-        ).pack(anchor="w", pady=(0, 6))
-
-        close_behavior_var = tk.StringVar(
-            value=self.settings.get("close_button_behavior", "tray")
-        )
-        ttk.Radiobutton(
-            frame, text="🗂 トレイに格納", variable=close_behavior_var, value="tray"
-        ).pack(anchor="w", pady=2)
-        ttk.Radiobutton(
-            frame, text="⏻ 完全終了", variable=close_behavior_var, value="exit"
-        ).pack(anchor="w", pady=(2, 12))
+        box = self._section(body, "✖ タイトルバーの閉じるボタン（×）の挙動")
+        close_behavior_var = tk.StringVar(value=self.settings.get("close_button_behavior", "tray"))
+        ctk.CTkRadioButton(box, text="🗂 トレイに格納", variable=close_behavior_var,
+                           value="tray").pack(anchor="w", padx=16, pady=2)
+        ctk.CTkRadioButton(box, text="⏻ 完全終了", variable=close_behavior_var,
+                           value="exit").pack(anchor="w", padx=16, pady=(2, 10))
 
         def _open_startup_folder():
             startup_dir = StartupManager._get_startup_dir()
             if not startup_dir or not os.path.isdir(startup_dir):
-                messagebox.showwarning(
-                    "エラー", "スタートアップフォルダを取得できませんでした。", parent=dlg
-                )
+                messagebox.showwarning("エラー", "スタートアップフォルダを取得できませんでした。", parent=dlg)
                 return
             try:
                 os.startfile(startup_dir)
             except Exception as e:
-                messagebox.showerror(
-                    "エラー", f"スタートアップフォルダを開けませんでした:\n{e}", parent=dlg
-                )
+                messagebox.showerror("エラー", f"スタートアップフォルダを開けませんでした:\n{e}", parent=dlg)
 
-        ttk.Button(
-            frame, text="📂 スタートアップフォルダを開く", command=_open_startup_folder
-        ).pack(anchor="w", pady=(0, 12))
+        box2 = self._section(body, "🚀 スタートアップ")
+        ctk.CTkButton(box2, text="📂 スタートアップフォルダを開く", width=220,
+                      command=_open_startup_folder).pack(anchor="w", padx=16, pady=(2, 12))
 
-        btn_frame = ttk.Frame(frame)
-        btn_frame.pack(fill="x", pady=(6, 0))
+        ctk.CTkLabel(body, text=f"{APP_NAME}  v{APP_VERSION}\n設定ファイル：{CONFIG_PATH}",
+                     text_color=self.colors["muted"], justify="left", anchor="w").pack(fill="x", pady=(0, 8))
+
+        btns = ctk.CTkFrame(body, fg_color="transparent")
+        btns.pack(fill="x")
 
         def _ok():
             self.settings["close_button_behavior"] = close_behavior_var.get()
             save_settings(self.settings)
+            self._log("設定を保存しました。", "ok")
             dlg.destroy()
 
-        ttk.Button(btn_frame, text="OK", command=_ok).pack(side="right", padx=(6, 0))
-        ttk.Button(btn_frame, text="キャンセル", command=dlg.destroy).pack(side="right")
+        ctk.CTkButton(btns, text="キャンセル", width=100, fg_color="gray40", hover_color="gray30",
+                      command=dlg.destroy).pack(side="right")
+        ctk.CTkButton(btns, text="💾 保存", width=100, fg_color=GREEN, hover_color=GREEN_HOVER,
+                      command=_ok).pack(side="right", padx=(0, 8))
 
         dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
-        self._center_dialog(dlg)
-        self._attach_follow(dlg)
-        dlg.wait_window()
+        self._show_dialog(dlg)
 
     # -- ☆スタートアップ登録 ---------------------------------------------
     def _update_startup_btn(self):
         registered = StartupManager.is_registered()
+        self._startup_registered_state = registered
         if registered:
-            self.startup_btn.config(text="✓ スタートアップ登録済み")
+            self.startup_btn.configure(text="✓ スタートアップ登録済み",
+                                       fg_color=GREEN, hover_color=GREEN_HOVER)
         else:
-            self.startup_btn.config(text="☆ スタートアップ登録")
+            theme = ctk.ThemeManager.theme["CTkButton"]
+            self.startup_btn.configure(text="☆スタートアップ登録",
+                                       fg_color=theme["fg_color"], hover_color=theme["hover_color"])
+
+    def _poll_startup_status(self):
+        """スタートアップフォルダのショートカットを外部で消した／足した場合も、
+        ボタンの表示を実際の登録状態に合わせる（2秒ごと）。"""
+        try:
+            if StartupManager.is_registered() != self._startup_registered_state:
+                self._update_startup_btn()
+        except Exception:
+            pass
+        if not self._stop:
+            self.root.after(2000, self._poll_startup_status)
 
     def _prompt_startup_mode(self):
-        """スタートアップ新規登録専用のダイアログ。PC起動時にこのアプリが
-        自動起動する際の挙動をユーザーに選ばせる。
-        OK押下時は True(タスクトレイ格納)/False(GUI表示) を返し、
-        キャンセル時は None を返す。"""
+        """スタートアップ新規登録専用のダイアログ。PC起動時の挙動を選ばせる。
+        OK押下時は True(タスクトレイ格納)/False(GUI表示) を返し、キャンセル時は None を返す。"""
         if self.root.state() == "withdrawn":
-            self.root.deiconify()
-            self.root.lift()
+            self._show_window()
 
-        dlg = tk.Toplevel(self.root)
-        dlg.title(f"{APP_NAME} — スタートアップ登録")
-        dlg.resizable(False, False)
-        dlg.grab_set()
-        dlg.transient(self.root)
-        if os.path.exists(ICON_PATH):
-            try:
-                dlg.iconbitmap(ICON_PATH)
-            except Exception:
-                pass
-
-        frame = ttk.Frame(dlg, padding=16)
-        frame.pack(fill="both", expand=True)
-
-        ttk.Label(
-            frame, text="PC起動時の動作を選んでください", font=("", 10, "bold")
-        ).pack(anchor="w", pady=(0, 2))
-        ttk.Label(
-            frame, text=f"スタートアップから {APP_NAME} が自動起動する際の挙動です。"
-        ).pack(anchor="w", pady=(0, 10))
+        dlg = self._new_dialog(f"{APP_NAME} — スタートアップ登録")
+        body = ctk.CTkFrame(dlg, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=16, pady=16)
+        box = self._section(body, "PC起動時の動作を選んでください")
+        ctk.CTkLabel(box, text=f"スタートアップから {APP_NAME} が自動起動する際の挙動です。",
+                     text_color=self.colors["muted"], anchor="w").pack(fill="x", padx=16)
 
         mode_var = tk.StringVar(
-            value="tray" if bool(self.settings.get("startup_minimized", True)) else "gui"
-        )
-        ttk.Radiobutton(
-            frame, text="🗂 タスクトレイに格納して起動する",
-            variable=mode_var, value="tray",
-        ).pack(anchor="w", pady=2)
-        ttk.Radiobutton(
-            frame, text="🪟 GUI を画面に出現させる",
-            variable=mode_var, value="gui",
-        ).pack(anchor="w", pady=(2, 12))
+            value="tray" if bool(self.settings.get("startup_minimized", True)) else "gui")
+        ctk.CTkRadioButton(box, text="🗂 タスクトレイに格納して起動する",
+                           variable=mode_var, value="tray").pack(anchor="w", padx=16, pady=(8, 2))
+        ctk.CTkRadioButton(box, text="🪟 GUI を画面に出現させる",
+                           variable=mode_var, value="gui").pack(anchor="w", padx=16, pady=(2, 12))
 
         result = {"value": None}
 
@@ -1405,15 +1602,15 @@ class TaskManagerApp:
             result["value"] = None
             dlg.destroy()
 
-        btn_frame = ttk.Frame(frame)
-        btn_frame.pack(fill="x")
-        ttk.Button(btn_frame, text="OK", command=_ok).pack(side="right", padx=(6, 0))
-        ttk.Button(btn_frame, text="キャンセル", command=_cancel).pack(side="right")
+        btns = ctk.CTkFrame(body, fg_color="transparent")
+        btns.pack(fill="x")
+        ctk.CTkButton(btns, text="キャンセル", width=100, fg_color="gray40", hover_color="gray30",
+                      command=_cancel).pack(side="right")
+        ctk.CTkButton(btns, text="✓ 登録する", width=110, fg_color=GREEN, hover_color=GREEN_HOVER,
+                      command=_ok).pack(side="right", padx=(0, 8))
 
         dlg.protocol("WM_DELETE_WINDOW", _cancel)
-        self._center_dialog(dlg)
-        self._attach_follow(dlg)
-        dlg.wait_window()
+        self._show_dialog(dlg)
         return result["value"]
 
     def _toggle_startup(self):
@@ -1422,18 +1619,18 @@ class TaskManagerApp:
         else:
             minimized = self._prompt_startup_mode()
             if minimized is None:
-                self.status_var.set("スタートアップ登録をキャンセルしました。")
+                self._log("スタートアップ登録をキャンセルしました。")
                 return
             self.settings["startup_minimized"] = minimized
             save_settings(self.settings)
             ok, msg = StartupManager.register(minimized=minimized)
 
         if ok:
-            self.status_var.set(msg)
+            self._log(msg, "ok")
         else:
-            messagebox.showerror(
-                APP_NAME, msg + "\n\n管理者として実行すると成功する場合があります。"
-            )
+            self._log(msg, "ng")
+            messagebox.showerror(APP_NAME, msg + "\n\n管理者として実行すると成功する場合があります。",
+                                 parent=self.root)
         self._update_startup_btn()
         if TRAY_AVAILABLE and self._tray_icon:
             self._setup_tray()
@@ -1460,8 +1657,7 @@ class TaskManagerApp:
                 self._tray_icon = None
 
         self._tray_icon = pystray.Icon(name=APP_NAME, icon=img, title=TITLE, menu=menu)
-        t = threading.Thread(target=self._tray_icon.run, daemon=True)
-        t.start()
+        threading.Thread(target=self._tray_icon.run, daemon=True).start()
 
     def _tray_show(self, icon=None, item=None):
         self.root.after(0, self._show_window)
@@ -1469,10 +1665,40 @@ class TaskManagerApp:
     def _show_window(self):
         self.root.deiconify()
         self.root.lift()
+        self.root.attributes("-topmost", True)
+        self.root.after(500, self._restore_topmost)
         self.root.focus_force()
+        for _delay in (0, 100, 400):
+            self.root.after(_delay, self._apply_icon)
 
     def _tray_quit(self, icon=None, item=None):
         self.root.after(0, self.do_full_exit)
+
+    # -- 🔁再起動 -------------------------------------------------------
+    def _restart(self):
+        if not messagebox.askyesno(APP_NAME, f"{APP_NAME} を再起動しますか？", parent=self.root):
+            return
+        # 1. 新しいプロセスより先にミューテックスを解放する（逆だと新プロセスが即終了する）
+        global _mutex
+        if _mutex and sys.platform == "win32":
+            try:
+                ctypes.windll.kernel32.CloseHandle(_mutex)
+            except Exception:
+                pass
+            _mutex = None
+        # 2. 同じ起動方法で新しいプロセスを起動する（--minimized は引き継がない）
+        restart_args = [a for a in sys.argv[1:] if a != "--minimized"]
+        if getattr(sys, "frozen", False):
+            cmd = [sys.executable] + restart_args
+        else:
+            cmd = [sys.executable, SELF_PATH] + restart_args
+        try:
+            subprocess.Popen(cmd, cwd=BASE_DIR, close_fds=True)
+        except Exception as e:
+            messagebox.showerror(APP_NAME, f"再起動できませんでした:\n{e}", parent=self.root)
+            return
+        # 3. 自分を終了する
+        self.do_full_exit()
 
     # -- 終了処理 -----------------------------------------------------
     def _confirm_full_exit(self):
@@ -1480,6 +1706,7 @@ class TaskManagerApp:
             APP_NAME,
             f"{APP_NAME} を完全に終了しますか？\n"
             "タスクトレイに格納中の場合も含め、プロセスを終了します。",
+            parent=self.root,
         ):
             self.do_full_exit()
 
@@ -1494,11 +1721,11 @@ class TaskManagerApp:
 
     def _save_state(self):
         try:
-            widths = {}
-            for cid, _, _ in self.COLUMNS:
-                widths[cid] = self.tree.column(cid, "width")
-            self.cfg["geometry"] = self.root.geometry()
-            self.cfg["refresh_interval_sec"] = float(self.interval_var.get())
+            scale = self._ui_scale() or 1.0
+            widths = {cid: int(self.tree.column(cid, "width") / scale) for cid, _, _ in self.COLUMNS}
+            if self.root.state() == "normal":
+                self.cfg["geometry"] = self.root.geometry()
+            self.cfg["refresh_interval_sec"] = self._interval_seconds()
             self.cfg["python_only"] = self.python_only_var.get()
             self.cfg["always_on_top"] = self.always_on_top_var.get()
             self.cfg["column_widths"] = widths
@@ -1507,9 +1734,9 @@ class TaskManagerApp:
             pass
 
     def do_full_exit(self):
-        """トレイアイコンの破棄・ミューテックス解放等を含む終了処理の一元化。
+        """トレイアイコンの破棄・監視ウィンドウの停止等を含む終了処理の一元化。
         ×ボタン（完全終了設定時）・⏻完全終了ボタン・トレイ右クリック
-        メニューの「終了」の3箇所から、必ずこの関数を呼ぶ。"""
+        メニューの「終了」・🔁再起動から、必ずこの関数を呼ぶ。"""
         self._stop = True
         self._save_state()
         if self._tray_icon:
@@ -1517,20 +1744,21 @@ class TaskManagerApp:
                 self._tray_icon.stop()
             except Exception:
                 pass
-        if self._icon_watcher_hwnd:
-            try:
-                import win32gui
-                win32gui.PostMessage(self._icon_watcher_hwnd, 0x0010, 0, 0)  # WM_CLOSE（作ったスレッドで破棄させる）
-            except Exception:
-                pass
+        watcher = getattr(self, "_taskbar_watcher", None)
+        if watcher is not None:
+            watcher.stop()
+        self._icon_watcher_hwnd = None
         self.root.destroy()
+
+
+_mutex = None
 
 
 def main():
     minimized = "--minimized" in sys.argv
 
-    root = tk.Tk()
-    app = TaskManagerApp(root, minimized=minimized)
+    root = ctk.CTk()
+    TaskManagerApp(root, minimized=minimized)
     root.mainloop()
 
 
@@ -1538,7 +1766,6 @@ if __name__ == "__main__":
     # -------------------------------------------------------------------
     # 多重起動防止（Windowsの名前付きミューテックス）
     # -------------------------------------------------------------------
-    _mutex = None
     if sys.platform == "win32":
         _MUTEX_NAME = f"Local\\{APP_NAME}App_SingleInstance"
         _mutex = ctypes.windll.kernel32.CreateMutexW(None, False, _MUTEX_NAME)

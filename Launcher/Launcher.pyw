@@ -1,5 +1,37 @@
 """
-Launcher  v1.16.5  2026/10/14_04:29:55
+Launcher  v2.0.2  2026/12/19_21:32:11
+- 説明の文にあるパスの例 4 か所（v1.9.15 の項など）で、\\ を一重に書いていたのを二重にした。
+  一重だと \\. や \\W が「正しくないエスケープ」と読まれ、Python が警告（SyntaxWarning）を
+  出していた。説明の文だけの変更で、動きは変わらない（v2.0.2）。
+
+Launcher  v2.0.1
+- 一覧の文字を 11→13pt（見出し 12pt・行の高さ 38）、右クリックメニューを 10→13pt に拡大（v2.0.1）。
+
+Launcher  v2.0.0
+- GUI をおしゃれにした（customtkinter・MotionX 方式。v2.0.0）。ダーク／ライトは
+  Windows の設定に合わせる。
+  ・上部のボタンを角丸の CTkButton にした。左に「＋ ファイル」（緑）「📁 フォルダ」
+    「🌐 URL」、右に標準ボタン5点セット（🔁再起動・⚙設定・☆スタートアップ登録・
+    📂このファイルの場所を開く・⏻完全終了（赤））。「🔄 再起動」は「🔁再起動」にそろえた。
+  ・ドロップ案内を角丸の帯にし、ドラッグ中は青く光るようにした。ウィンドウの
+    どこにドロップしても追加できる。
+  ・一覧を角丸の枠に入れ、見出し・行の高さ・文字を見やすくした。スクロールバーは
+    customtkinter のものにした（丸いスクロールバー PillScrollbar は廃止）。
+  ・⚙設定・スタートアップ登録・アイテム編集のダイアログを CTkToplevel にし、
+    項目ごとに角丸の枠で区切った。⚙設定の「起動時の動作」と「×ボタンの動作」は
+    横に並べて背を低くした。
+  ・ホットキー入力欄の処理（⚙設定と編集ダイアログで同じものが2つあった）を
+    HotkeyEntry にまとめた。入力中は枠が黄色になる。
+- D:\\TOOLS 共通仕様に合わせた（v2.0.0）。
+  ・タスクバーアイコンを外側フレームの HWND へ WM_SETICON で当て、"TaskbarCreated"
+    を専用スレッドで監視してタスクバーが作り直されたら付け直す。
+  ・もう一度起動されたときは、起動中のプロセスへ「画面を出して」と合図して前面に出す
+    （トレイ格納中でも出る）。
+  ・起動時に一瞬だけ最前面にして、他のウィンドウの後ろに隠れないようにした。
+  ・編集ダイアログを開くと名前欄に、⚙設定を開くとホットキー欄にカーソルが入る。
+  ・一覧から削除したあと、次の行を選んだ状態にする。
+
+v1.16.5 以前
 - ホットキー入力欄で、既に登録済みのホットキー（例: 自身の表示ホットキー
   ctrl+shift+a）を押すと「（shift をもう一度押してください）」のまま
   入力できない不具合を修正（v1.16.5）
@@ -283,15 +315,15 @@ Launcher  v1.16.5  2026/10/14_04:29:55
   【不具合の原因】
   スタートアップフォルダに作成するショートカットのリンク先は、実行中の
   Python（sys.executable）と同じフォルダの pythonw.exe を直接指して
-  いた（例: C:\...\Python314\pythonw.exe）。この方式では Python を
+  いた（例: C:\\...\\Python314\\pythonw.exe）。この方式では Python を
   バージョンアップ・再インストールしてフォルダ名が変わると（例:
   Python314 → Python315）、リンク先が存在しなくなりスタートアップが
   機能しなくなる。
   【対応】
   Windows Python ランチャー（pyw.exe。python.org 版インストーラーに
-  同梱され、通常 C:\Windows などバージョンに依存しない場所に置かれる
+  同梱され、通常 C:\\Windows などバージョンに依存しない場所に置かれる
   共通コンポーネント）が見つかる場合はそちらを優先してリンク先に使う
-  よう変更した（例: C:\Windows\pyw.exe "D:/TOOLS/Launcher/Launcher.pyw"）。
+  よう変更した（例: C:\\Windows\\pyw.exe "D:/TOOLS/Launcher/Launcher.pyw"）。
   pyw.exe が見つからない環境では、従来どおり現在の pythonw.exe に
   自動的にフォールバックする。デスクトップショートカット作成、および
   「Launcher.exe を作成」機能が生成する起動スタブにも同様に適用した。
@@ -444,7 +476,7 @@ def _base_dir() -> str:
 # 　　　新しい名前へ切り替わる。exe化（PyInstaller等）した場合も、exeファイル名
 # 　　　から同様に決まる。
 APP_NAME    = os.path.splitext(os.path.basename(_self_path()))[0]
-APP_VERSION = "1.16.5"
+APP_VERSION = "2.0.2"
 TITLE       = f"{APP_NAME}  v{APP_VERSION}"
 
 import json, time, webbrowser, subprocess, importlib, shutil, re
@@ -461,6 +493,8 @@ _REQUIRED = [
     ("PIL",         "Pillow"),
     ("keyboard",    "keyboard"),      # ダブルプレスホットキー用
     ("pykakasi",    "pykakasi"),      # 頭文字キー選択（漢字→ローマ字変換）用
+    ("customtkinter", "customtkinter"),  # おしゃれ GUI（MotionX 方式）
+    ("win32api",    "pywin32"),       # タスクバー再作成（TaskbarCreated）の監視
 ]
 
 def _check_missing() -> list[tuple[str, str]]:
@@ -1044,6 +1078,9 @@ except ImportError:
 
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
+import threading
+import customtkinter as ctk
+ctk.set_appearance_mode("System")
 
 # ─── Windows タスクバーアイコン設定 ───────────────────────────────
 def _set_appusermodel_id(app_id: str) -> None:
@@ -1098,23 +1135,364 @@ def _make_tray_image(size: int = 64) -> "PilImage.Image":
               fill=(255, 255, 255, 255))
     return img
 
-# ─── カラーパレット ────────────────────────────────────────────
-BG      = "#1e1e2e"
-CARD    = "#2a2a3d"
-ACC     = "#7c6af7"
-FG      = "#e0e0f0"
-SUB     = "#8888aa"
-BAR     = "#13131f"
-DRAG    = "#3a3a60"
-COL_FILE = "#c9d1d9"
-COL_DIR  = "#79c0ff"
-COL_URL  = "#f0a050"
-COL_HK   = "#a0e0a0"   # ホットキー表示色（薄緑）
+# ─── デザイン（MotionX 方式・customtkinter）の色 ─────────────────────
+# tk の部品（一覧・右クリックメニュー等）は Windows のダーク／ライト設定に合わせて
+# 起動時に色を決める。customtkinter の部品は (ライト, ダーク) の組で自動的に切り替わる。
+_DARK = ctk.get_appearance_mode() == "Dark"
+UI_FONT  = "Meiryo"
+GREEN, GREEN_HOVER = "#2e7d32", "#256428"
+RED, RED_HOVER     = "#b23b3b", "#8e2e2e"
+GRAY, GRAY_HOVER   = "gray40", "gray30"
+ACC      = "#1f6aa5"                                  # 選択行・強調
+BG       = "#242424" if _DARK else "#ebebeb"          # ウィンドウの地の色
+CARD     = "#2b2b2b" if _DARK else "#ffffff"          # 一覧・メニューの地の色
+FG       = "#eceff2" if _DARK else "#1a1a1a"
+SUB      = "#a6a6a6" if _DARK else "#6b6b6b"
+BAR      = "#3a3a3a" if _DARK else "#e4e4e4"          # 一覧の見出し
+COL_FILE = FG
+COL_DIR  = "#7cc4ff" if _DARK else "#1565c0"
+COL_URL  = "#ffb454" if _DARK else "#c25e00"
+MUTED    = ("gray45", "gray65")
+WARN_COL = ("#c62828", "#ff6b6b")
+DROP_BG  = ("#d6e9fa", "#1d3b57")                     # ドロップ案内の帯
+HK_COL   = ("#2e7d32", "#8fd694")                     # ホットキー入力欄の文字
+HK_EDITING_BORDER = "#e6a700"                         # ホットキー入力中の枠
 
-FONT      = ("Yu Gothic UI", 10)
-FONT_BOLD = ("Yu Gothic UI", 10, "bold")
-FONT_LG   = ("Yu Gothic UI", 14, "bold")
-FONT_SM   = ("Yu Gothic UI", 8)
+FONT      = (UI_FONT, 13)          # 一覧の文字（列幅の自動調整もこのフォントで測る）
+FONT_BOLD = (UI_FONT, 12, "bold")  # 一覧の見出し
+FONT_MENU = (UI_FONT, 13)          # 右クリックメニュー
+TREE_ROW_H = 38                    # 一覧の行の高さ（100% 表示のとき）
+
+
+def ui_font(size=13, bold=False):
+    return ctk.CTkFont(family=UI_FONT, size=size, weight="bold" if bold else "normal")
+
+
+def ui_scale(widget) -> float:
+    """画面の拡大率（150% なら 1.5）を返す。"""
+    try:
+        return float(ctk.ScalingTracker.get_window_scaling(widget))
+    except Exception:
+        return 1.0
+
+
+def apply_dialog_icon(win):
+    """サブGUI（CTkToplevel）にツールのアイコンを当てる。CTkToplevel は 200ms 後に
+    既定のアイコンを付けるため、それより後にも当て直す。"""
+    if not os.path.exists(ICON_PATH):
+        return
+
+    def _set():
+        try:
+            if win.winfo_exists():
+                win.iconbitmap(ICON_PATH)
+        except Exception:
+            pass
+    for _delay in (0, 250, 600):
+        win.after(_delay, _set)
+
+
+# 2つ目に起動されたプロセスから、起動中のプロセスへ「画面を出して」と頼む合図。
+# 起動中のプロセスはタスクバー監視用の非表示ウィンドウでこれを受け取る
+# （D:\TOOLS\CLAUDE.md「タスクバーアイコン表示の標準方式」・Watch.pyw v4.14.1 と同じ方式）。
+_SHOW_REQUEST_MSG_NAME = f"{APP_NAME}_ShowRequest"
+_WATCHER_CLASS_PREFIX  = f"{APP_NAME}_TaskbarWatcher_"
+
+
+class _TaskbarWatcherThread:
+    """Explorer の "TaskbarCreated" と「画面を出して」の合図を受け取る非表示ウィンドウを、
+    専用スレッドで動かす。Tk と同じスレッドで作ると、メッセージが届いた瞬間に
+    Python ごと強制終了するため（Fatal Python error: PyEval_RestoreThread）。
+    受け取ったことは threading.Event に記録するだけにし、Tk 側が定期的に確認する。"""
+
+    def __init__(self, class_name):
+        self.hwnd = None
+        self.created = threading.Event()
+        self.show_requested = threading.Event()
+        ready = threading.Event()
+        threading.Thread(target=self._run, args=(class_name, ready), daemon=True).start()
+        ready.wait(2.0)
+
+    def _run(self, class_name, ready):
+        try:
+            import win32api, win32con, win32gui
+            user32 = ctypes.windll.user32
+            created_id = user32.RegisterWindowMessageW("TaskbarCreated")
+            show_id = user32.RegisterWindowMessageW(_SHOW_REQUEST_MSG_NAME)
+
+            def _on_created(hwnd, msg, wparam, lparam):
+                self.created.set()          # Tk には触らない
+                return 0
+
+            def _on_show(hwnd, msg, wparam, lparam):
+                self.show_requested.set()
+                return 0
+
+            def _on_destroy(hwnd, msg, wparam, lparam):
+                win32gui.PostQuitMessage(0)
+                return 0
+
+            message_map = {created_id: _on_created, win32con.WM_DESTROY: _on_destroy}
+            if show_id:
+                message_map[show_id] = _on_show
+            wc = win32gui.WNDCLASS()
+            hinst = wc.hInstance = win32api.GetModuleHandle(None)
+            wc.lpszClassName = class_name
+            wc.lpfnWndProc = message_map
+            class_atom = win32gui.RegisterClass(wc)
+            self.hwnd = win32gui.CreateWindow(
+                class_atom, class_name, win32con.WS_OVERLAPPED | win32con.WS_SYSMENU,
+                0, 0, win32con.CW_USEDEFAULT, win32con.CW_USEDEFAULT, 0, 0, hinst, None)
+        except Exception:
+            self.hwnd = None
+            ready.set()
+            return
+        ready.set()
+        try:
+            win32gui.PumpMessages()
+        except Exception:
+            pass
+
+    def stop(self):
+        """ウィンドウを閉じる（DestroyWindow は作ったスレッドでしか呼べないため、
+        WM_CLOSE を送ってそのスレッド側で破棄させる）。"""
+        hwnd, self.hwnd = self.hwnd, None
+        if not hwnd:
+            return
+        try:
+            import win32gui
+            win32gui.PostMessage(hwnd, 0x0010, 0, 0)  # WM_CLOSE
+        except Exception:
+            pass
+
+
+def _request_existing_show() -> bool:
+    """起動中のプロセスに画面を出すよう頼む（監視用ウィンドウをクラス名で探して合図を送る）。
+    頼めたら True。"""
+    user32 = ctypes.windll.user32
+    found = [0]
+
+    def _callback(hwnd, _lparam):
+        buf = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, buf, 256)
+        if buf.value.startswith(_WATCHER_CLASS_PREFIX):
+            found[0] = hwnd
+            return False
+        return True
+
+    enum_proc = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+    user32.EnumWindows(enum_proc(_callback), 0)
+    msg_id = user32.RegisterWindowMessageW(_SHOW_REQUEST_MSG_NAME)
+    if not found[0] or not msg_id:
+        return False
+    user32.AllowSetForegroundWindow(-1)   # ASFW_ANY：相手が前面に出られるようにする
+    user32.PostMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p, ctypes.c_void_p]
+    return bool(user32.PostMessageW(found[0], msg_id, 0, 0))
+
+
+class HotkeyEntry(ctk.CTkFrame):
+    """ホットキー入力欄（✕ クリアボタン付き）。⚙設定と編集ダイアログで共通に使う。
+
+    ・クリックして直接入力できる（英数字はそのまま入る）。
+    ・Ctrl／Alt／Shift／Win を押しながら他のキーを押すと 'ctrl+shift+m' 形式で自動入力。
+    ・修飾キーや F3 などを1秒以内に2回押すと 'shift+shift'／'f3+f3'（ダブルプレス）で自動入力。
+    ・入力欄にフォーカスがある間は、登録済みのホットキーを一時解除する
+      （そうしないと OS が先に横取りし、入力欄にキーが届かないため）。
+    """
+    _MOD_KEYSYMS = {"Control_L", "Control_R", "Shift_L", "Shift_R",
+                    "Alt_L", "Alt_R", "Super_L", "Super_R"}
+    _MOD_ALIAS = {"Control_L": "ctrl", "Control_R": "ctrl", "Shift_L": "shift", "Shift_R": "shift",
+                  "Alt_L": "alt", "Alt_R": "alt", "Super_L": "win", "Super_R": "win"}
+    _IGNORE_SYMS = _MOD_KEYSYMS | {"Caps_Lock", "Num_Lock", "Scroll_Lock", "Tab", "Escape"}
+    _EDIT_PASSTHROUGH_KEYS = {"BackSpace", "Delete", "Left", "Right", "Home", "End"}
+    _DP_ALIAS = {"return": "enter", "prior": "page_up", "next": "page_down",
+                 "up": "up", "down": "down", "space": "space"}
+    _COMBO_ALIAS = {"return": "enter", "prior": "page_up", "next": "page_down",
+                    "delete": "delete", "insert": "insert", "home": "home", "end": "end",
+                    "up": "up", "down": "down", "left": "left", "right": "right",
+                    "space": "space", "backspace": "backspace"}
+    DOUBLE_PRESS_SEC = 1.0
+    NOTE = ("クリックして直接入力できます。Ctrl・Alt・Shift・Winを押しながら他のキーを押すか、"
+            "F3など2回押しで自動入力されます" if WINHK_AVAILABLE else "※ Windows 専用機能です")
+
+    def __init__(self, master, dlg, value="", suspend=None, resume=None):
+        super().__init__(master, fg_color="transparent")
+        self.var = tk.StringVar(value=value)
+        self._held_mods: set = set()
+        self._dp_last = (None, 0.0)
+        self.entry = ctk.CTkEntry(self, textvariable=self.var, height=34, font=ui_font(14),
+                                  text_color=HK_COL)
+        self.entry.pack(side="left", fill="x", expand=True)
+        self._normal_border = self.entry.cget("border_color")
+        ctk.CTkButton(self, text="✕", width=34, height=34, fg_color=GRAY, hover_color=GRAY_HOVER,
+                      command=self.clear).pack(side="left", padx=(6, 0))
+        self.entry.bind("<KeyPress>", self._on_keypress)
+        self.entry.bind("<FocusIn>", lambda e: self.entry.configure(border_color=HK_EDITING_BORDER))
+        self.entry.bind("<FocusOut>", lambda e: self.entry.configure(border_color=self._normal_border))
+        _bind_hotkey_capture_suspend(self.entry, dlg, suspend, resume)
+        for sym in self._MOD_KEYSYMS:
+            self.entry.bind(f"<KeyPress-{sym}>", self._on_mod_press)
+            self.entry.bind(f"<KeyRelease-{sym}>", self._on_mod_release)
+
+    def get_hotkey(self) -> str:
+        """入力内容を正規化して返す（ダブルプレス待ちの案内文は空扱い）。"""
+        hk = self.var.get().strip()
+        if hk.startswith("（") and hk.endswith("）"):
+            hk = ""
+        return _normalize_hotkey_text(hk)
+
+    def clear(self):
+        self.var.set("")
+        self.focus_input()
+
+    def focus_input(self):
+        try:
+            self.entry._entry.focus_force()
+            self.entry._entry.icursor("end")
+        except tk.TclError:
+            pass
+
+    def _double_press(self, key):
+        """同じキーが DOUBLE_PRESS_SEC 秒以内に2回押されたら 'key+key' で確定する。"""
+        now = time.time()
+        last_key, last_time = self._dp_last
+        if last_key == key and (now - last_time) <= self.DOUBLE_PRESS_SEC:
+            self.var.set(f"{key}+{key}")
+            self._dp_last = (None, 0.0)
+        else:
+            self.var.set(f"（{key} をもう一度押してください）")
+            self._dp_last = (key, now)
+
+    def _on_mod_press(self, event):
+        norm = self._MOD_ALIAS.get(event.keysym)
+        if norm and not self._held_mods:      # 他の修飾キーを押していなければダブルプレス候補
+            self._double_press(norm)
+        self._held_mods.add(event.keysym)
+
+    def _on_mod_release(self, event):
+        self._held_mods.discard(event.keysym)
+
+    def _held(self, *syms):
+        return any(k in self._held_mods for k in syms)
+
+    def _on_keypress(self, event):
+        if event.keysym in self._IGNORE_SYMS:
+            return None
+        mods = []
+        if self._held("Control_L", "Control_R"):
+            mods.append("ctrl")
+        if self._held("Alt_L", "Alt_R"):
+            mods.append("alt")
+        if self._held("Shift_L", "Shift_R"):
+            mods.append("shift")
+        if self._held("Super_L", "Super_R"):
+            mods.append("win")
+
+        if not mods:
+            if event.keysym in self._EDIT_PASSTHROUGH_KEYS or (event.char and event.char.isprintable()):
+                self._dp_last = (None, 0.0)   # 通常のテキスト編集・直接入力として処理させる
+                return None
+            key = event.keysym.lower()        # F1〜F12・方向キー・Enter 等はダブルプレス候補
+            self._double_press(self._DP_ALIAS.get(key, key))
+            return "break"
+
+        key = event.keysym.lower()
+        key = self._COMBO_ALIAS.get(key, key)
+        # 数字キーは Shift 併用時に keysym が記号（'1'+Shift → 'exclam'）に変わるため、
+        # Shift の有無で変わらない物理キーコード（VK 0x30-0x39）から数字を判定し直す。
+        kc = getattr(event, "keycode", None)
+        if kc is not None and 48 <= kc <= 57:
+            key = chr(kc)
+        self._dp_last = (None, 0.0)
+        self.var.set("+".join(mods + [key]))
+        return "break"
+
+
+def _hotkey_format_error(hk: str, parent) -> bool:
+    """形式が正しくないホットキーなら警告して True を返す。"""
+    if not hk or _validate_hotkey_text(hk):
+        return False
+    messagebox.showwarning(
+        "ホットキー形式エラー",
+        f"「{hk}」は認識できないホットキー形式です。\n"
+        "例: ctrl+shift+1 ／ alt+f5 ／ f1+f1（ダブルプレス）\n"
+        "使用できるキー: a〜z, 0〜9, F1〜F12, space, enter, tab, escape,\n"
+        "backspace, delete, insert, home, end, page_up, page_down,\n"
+        "up, down, left, right, numpad0〜9\n"
+        "修飾キー: ctrl, alt, shift, win",
+        parent=parent)
+    return True
+
+
+def _hotkey_conflict_warning(hk: str, owner: str, parent):
+    messagebox.showwarning(
+        "ホットキーが重複しています",
+        f"ホットキー「{hk}」は既に「{owner}」に設定されています。\n"
+        "1つのホットキーは1つの項目にのみ設定できます。\n"
+        "別のキーを選択するか、先に競合する項目のホットキーを解除してください。",
+        parent=parent)
+
+
+# ─── サブGUI（CTkToplevel）の共通部品 ─────────────────────────────
+def _new_dialog(parent, title):
+    """サブGUIを作る。中身を作ってから _show_dialog() で中央に出す。
+    resizable() は1回だけ呼ぶ（CTkToplevel は呼ぶたびに一度隠して出し直すため）。"""
+    dlg = ctk.CTkToplevel(parent)
+    dlg.withdraw()
+    dlg.title(title)
+    dlg.resizable(False, False)
+    dlg.transient(parent)
+    apply_dialog_icon(dlg)
+    return dlg
+
+
+def _show_dialog(dlg, parent, focus=None):
+    """サブGUIをメインGUI中央に出してモーダルにし、閉じるまで待つ。
+    focus（入力欄にカーソルを置く関数）を渡すと、CTkToplevel の出し直しが終わった後に
+    呼んで、クリックしなくてもすぐ打てるようにする（CLAUDE.md ルール8）。"""
+    _center_dialog_on(dlg, parent)
+    dlg.deiconify()
+    _attach_follow_on(parent, dlg)
+
+    def _grab():
+        try:
+            if dlg.winfo_exists():
+                dlg.grab_set()
+        except tk.TclError:
+            pass
+
+    def _front():
+        try:
+            if dlg.winfo_exists():
+                dlg.lift()
+                dlg.focus_force()
+                if focus is not None:
+                    focus()
+        except tk.TclError:
+            pass
+
+    dlg.after(10, _grab)
+    for _delay in (150, 400):
+        dlg.after(_delay, _front)
+    dlg.wait_window()
+
+
+def _section(parent, title, note=None):
+    box = ctk.CTkFrame(parent, corner_radius=8)
+    ctk.CTkLabel(box, text=title, font=ui_font(13, True), anchor="w").pack(fill="x", padx=12, pady=(8, 2))
+    if note:
+        ctk.CTkLabel(box, text=note, text_color=MUTED, anchor="w", justify="left",
+                     wraplength=520).pack(fill="x", padx=12, pady=(0, 4))
+    return box
+
+
+def _dialog_ok_cancel(parent, on_ok, on_cancel):
+    btns = ctk.CTkFrame(parent, fg_color="transparent")
+    btns.pack(pady=(4, 0))
+    ctk.CTkButton(btns, text="OK", width=110, command=on_ok,
+                  fg_color=GREEN, hover_color=GREEN_HOVER).pack(side="left", padx=6)
+    ctk.CTkButton(btns, text="キャンセル", width=110, command=on_cancel,
+                  fg_color=GRAY, hover_color=GRAY_HOVER).pack(side="left", padx=6)
 
 # ─── データ永続化 ──────────────────────────────────────────────
 def load_items() -> list:
@@ -1263,7 +1641,7 @@ class StartupManager:
         3. Windows Python ランチャー（pyw.exe）が見つかればそれを使う
            → 特定の Python バージョンのフォルダに依存しないため、
              Python をバージョンアップ／再インストールしてもリンク先が
-             無効にならない（例: C:\Windows\pyw.exe "D:/TOOLS/Launcher/Launcher.pyw"）。
+             無効にならない（例: C:\\Windows\\pyw.exe "D:/TOOLS/Launcher/Launcher.pyw"）。
         4. どれも無ければ従来どおり sys.executable と同じフォルダの
            pythonw.exe + スクリプトパスを使う（この場合 Windows 上は
            「Python」と表示され、かつ Python のバージョンが変わると
@@ -1407,147 +1785,6 @@ class StartupManager:
             return False, str(e)
 
 
-# ─── 丸みを帯びたスクロールバー（見た目のみ変更） ─────────────────
-class PillScrollbar(tk.Canvas):
-    """
-    見た目だけを丸み（カプセル/ピル形状）を帯びたデザインに変更した
-    スクロールバー（縦・横の両方に対応）。Treeview 等の
-    yscrollcommand / xscrollcommand と互換の set(lo, hi) を実装しており、
-    機能面は標準の ttk.Scrollbar と同じ
-    （トラッククリックでジャンプ、つまみをドラッグしてスクロール）。
-
-    orient="vertical"（既定）で縦スクロールバー、
-    orient="horizontal" で横スクロールバーになる（見た目のデザインは共通）。
-    """
-    def __init__(self, parent, widget, orient="vertical", width=16,
-                 track_bg=None, thumb_color=None, **kwargs):
-        track_bg = track_bg or CARD
-        self._orient = orient
-        if orient == "horizontal":
-            super().__init__(parent, height=width, bg=track_bg,
-                              highlightthickness=0, bd=0, **kwargs)
-        else:
-            super().__init__(parent, width=width, bg=track_bg,
-                              highlightthickness=0, bd=0, **kwargs)
-        self._widget      = widget
-        self._thickness    = width
-        self._thumb_color = thumb_color or ACC
-        self._lo, self._hi = 0.0, 1.0
-        self._dragging    = False
-        self._drag_off    = 0.0
-        self.bind("<Configure>",       lambda e: self._redraw())
-        self.bind("<Map>",             lambda e: self._redraw())
-        self.bind("<ButtonPress-1>",   self._on_press)
-        self.bind("<B1-Motion>",       self._on_drag)
-        self.bind("<ButtonRelease-1>", self._on_release)
-
-    # yscrollcommand / xscrollcommand から呼ばれる（Tcl の float 文字列で渡される）
-    def set(self, lo, hi):
-        try:
-            self._lo, self._hi = float(lo), float(hi)
-        except (TypeError, ValueError):
-            self._lo, self._hi = 0.0, 1.0
-        self._redraw()
-
-    def _is_v(self):
-        return self._orient != "horizontal"
-
-    def _length(self):
-        """スクロール方向（縦なら高さ、横なら幅）の現在サイズ。"""
-        return self.winfo_height() if self._is_v() else self.winfo_width()
-
-    def _cross(self):
-        """スクロール方向と垂直な方向（縦なら幅、横なら高さ）の現在サイズ。"""
-        return self.winfo_width() if self._is_v() else self.winfo_height()
-
-    def _track_range(self):
-        pad = 3
-        return pad, max(self._length() - pad, pad + 1)
-
-    def _thumb_geom(self):
-        top, bottom = self._track_range()
-        track_len = max(bottom - top, 1)
-        p0 = top + self._lo * track_len
-        p1 = top + self._hi * track_len
-        min_len = self._thickness  # 丸いピル形状を保つための最低長さ
-        if p1 - p0 < min_len:
-            mid = (p0 + p1) / 2
-            p0, p1 = mid - min_len / 2, mid + min_len / 2
-            if p0 < top:
-                p0, p1 = top, top + min_len
-            if p1 > bottom:
-                p0, p1 = bottom - min_len, bottom
-        return p0, p1
-
-    def _redraw(self):
-        self.delete("all")
-        cross = self._cross() or self._thickness
-        if self._length() <= 1:
-            return
-        if self._hi - self._lo >= 0.999:
-            return  # 全体が表示範囲内 → スクロール不要のため非表示
-        p0, p1 = self._thumb_geom()
-        pad = 2
-        r  = max((cross - pad * 2) / 2, 2)
-        c  = cross / 2
-        color = self._thumb_color
-        if self._is_v():
-            x0, x1 = c - r, c + r
-            if p1 - p0 <= 2 * r:
-                mid = (p0 + p1) / 2
-                self.create_oval(x0, mid - r, x1, mid + r, fill=color, outline=color)
-            else:
-                self.create_oval(x0, p0, x1, p0 + 2 * r, fill=color, outline=color)
-                self.create_oval(x0, p1 - 2 * r, x1, p1, fill=color, outline=color)
-                self.create_rectangle(x0, p0 + r, x1, p1 - r, fill=color, outline=color)
-        else:
-            y0, y1 = c - r, c + r
-            if p1 - p0 <= 2 * r:
-                mid = (p0 + p1) / 2
-                self.create_oval(mid - r, y0, mid + r, y1, fill=color, outline=color)
-            else:
-                self.create_oval(p0, y0, p0 + 2 * r, y1, fill=color, outline=color)
-                self.create_oval(p1 - 2 * r, y0, p1, y1, fill=color, outline=color)
-                self.create_rectangle(p0 + r, y0, p1 - r, y1, fill=color, outline=color)
-
-    def _event_pos(self, event):
-        return event.y if self._is_v() else event.x
-
-    def _moveto(self, frac):
-        frac = max(0.0, min(1.0, frac))
-        if self._is_v():
-            self._widget.yview_moveto(frac)
-        else:
-            self._widget.xview_moveto(frac)
-
-    def _on_press(self, event):
-        pos = self._event_pos(event)
-        p0, p1 = self._thumb_geom()
-        if p0 <= pos <= p1:
-            self._dragging = True
-            self._drag_off = pos - p0
-        else:
-            top, bottom = self._track_range()
-            track_len = max(bottom - top, 1)
-            self._moveto((pos - top) / track_len)
-
-    def _on_drag(self, event):
-        if not self._dragging:
-            return
-        pos = self._event_pos(event)
-        top, bottom = self._track_range()
-        track_len = max(bottom - top, 1)
-        p0, p1 = self._thumb_geom()
-        thumb_len = p1 - p0
-        new_p0 = pos - self._drag_off
-        new_p0 = max(top, min(bottom - thumb_len, new_p0))
-        denom = max(track_len - thumb_len, 1)
-        self._moveto((new_p0 - top) / denom)
-
-    def _on_release(self, event):
-        self._dragging = False
-
-
 # ─── サブGUI共通ヘルパー（中央配置・メインGUI追従） ───────────────
 # LauncherApp のメソッドからも、App クラスに属さない _EditDialog からも
 # 共通で呼び出せるよう、モジュールレベルの関数として実装する
@@ -1555,23 +1792,20 @@ class PillScrollbar(tk.Canvas):
 
 def _center_dialog_on(dlg, parent):
     """
-    サブGUI（tk.Toplevel）を parent（メインGUI）の位置を基準に中央配置する。
+    サブGUIを parent（メインGUI）の位置を基準に中央配置する。
 
-    winfo_rootx()/rooty() は仮想デスクトップ全体の絶対座標
-    （セカンダリモニターがプライマリの左・上にある場合は負値になる）を
-    返すため、winfo_screenwidth/height（常にプライマリモニター基準）を
-    使うマルチモニター対応の落とし穴を踏まない。メインGUIがどちらの
-    モニターにあっても、そのモニター上にサブGUIが正しく表示される。
+    winfo_rootx()/rooty() は仮想デスクトップ全体の絶対座標を返すため、
+    winfo_screenwidth/height（常にプライマリモニター基準）を使うマルチモニターの
+    落とし穴を踏まない。customtkinter の geometry() は拡大率を掛けてしまうため、
+    実ピクセルの wm_geometry() で置く。
     """
     parent.update_idletasks()
     dlg.update_idletasks()
-    dw = dlg.winfo_reqwidth()
-    dh = dlg.winfo_reqheight()
+    dw = max(dlg.winfo_width(), dlg.winfo_reqwidth())
+    dh = max(dlg.winfo_height(), dlg.winfo_reqheight())
     px, py = parent.winfo_rootx(), parent.winfo_rooty()
     pw, ph = parent.winfo_width(), parent.winfo_height()
-    cx = px + (pw - dw) // 2
-    cy = py + (ph - dh) // 2
-    dlg.geometry(f"+{cx}+{cy}")
+    dlg.wm_geometry(f"+{px + max(0, (pw - dw) // 2)}+{py + max(0, (ph - dh) // 2)}")
 
 
 def _attach_follow_on(main_win, sub):
@@ -1616,25 +1850,20 @@ def _attach_follow_on(main_win, sub):
 
 # ─── メインアプリ ──────────────────────────────────────────────
 class LauncherApp:
-    WIN_W, WIN_H = 940, 580   # v1.9.13: ツールバー実測幅チェックの基準を底上げ
+    WIN_W, WIN_H = 960, 600          # 起動時の大きさ（100% 表示のときの値）
+    WIN_MIN_W, WIN_MIN_H = 940, 420  # 上部のボタンが重ならない最小の大きさ
 
     def __init__(self, root, minimized: bool = False):
         self.root     = root
         self.items    = load_items()
         self.settings = load_settings()
         self._failed_hotkeys: set = set()   # RegisterHotKey に失敗したホットキー文字列
+        self._taskbar_watcher = None
+        self._quitting = False
         self._sort_items_by_kind()
         self._setup_window()
         self._build_ui()
         self._refresh_list()
-        # 起動直後はウィンドウのジオメトリが確定する前に描画されてしまい、
-        # 丸みスクロールバー（サイドバー）のつまみが表示されないことがあるため、
-        # レイアウト確定後に明示的に再描画する。
-        self.root.update_idletasks()
-        self._vsb._redraw()
-        self._hsb._redraw()
-        self.root.after(80, self._vsb._redraw)
-        self.root.after(80, self._hsb._redraw)
         if DND_AVAILABLE:
             self._setup_dnd()
         else:
@@ -1646,9 +1875,15 @@ class LauncherApp:
         self._tray_icon = None
         if TRAY_AVAILABLE:
             self._setup_tray()
+        self._init_taskbar_watcher()
         # PC起動時など --minimized 指定時はトレイに格納してGUIを出さない
         if minimized and TRAY_AVAILABLE:
             root.after(100, root.withdraw)
+        else:
+            # 🔁再起動で起動した新プロセスを含め、背後に隠れないよう一時的に最前面固定する
+            root.lift()
+            root.attributes("-topmost", True)
+            root.after(500, lambda: root.attributes("-topmost", False))
         if sys.platform == "win32":
             self.root.after(2000, self._poll_startup_status)
 
@@ -1656,210 +1891,195 @@ class LauncherApp:
         r = self.root
         r.title(TITLE)
         r.resizable(True, True)
-        r.minsize(380, 360)
+        r.minsize(self.WIN_MIN_W, self.WIN_MIN_H)   # CTk の minsize/geometry は拡大率を掛けてくれる
+        r.geometry(f"{self.WIN_W}x{self.WIN_H}")
+        r.update_idletasks()
+        w, h = r.winfo_width(), r.winfo_height()   # ここからは実ピクセル
         sw, sh = r.winfo_screenwidth(), r.winfo_screenheight()
-        x = (sw - self.WIN_W) // 2
-        y = (sh - self.WIN_H) // 2
-        r.geometry(f"{self.WIN_W}x{self.WIN_H}+{x}+{y}")
-        if os.path.exists(ICON_PATH):
-            try:
-                # タイトルバー・タスクバー両方にアイコンを適用
-                r.iconbitmap(default=ICON_PATH)
-                # Windows: wm_iconbitmap だけでは起動直後に
-                # タスクバーが Python のデフォルトアイコンになる場合があるため
-                # after() で描画ループ開始後にも再適用する
-                r.after(0, lambda: r.iconbitmap(default=ICON_PATH))
-            except Exception:
-                pass
-        r.configure(bg=BG)
+        r.wm_geometry(f"+{max((sw - w) // 2, 0)}+{max((sh - h) // 2 - 20, 0)}")
+        self._apply_icon()
+        for _delay in (0, 50, 150, 400, 800, 1500, 3000):
+            r.after(_delay, self._apply_icon)
         # Esc キーで GUI を閉じる（× ボタンと同じ挙動）
         r.bind("<Escape>", lambda e: self._on_close())
 
-    def _build_ui(self):
-        root = self.root
-        style = ttk.Style()
-        style.theme_use("clam")
-        style.configure("Treeview",
-                        background=CARD, fieldbackground=CARD,
-                        foreground=FG, rowheight=34, font=FONT)
-        style.configure("Treeview.Heading",
-                        background=BAR, foreground=SUB, font=FONT_BOLD)
-        style.map("Treeview",
-                  background=[("selected", ACC)],
-                  foreground=[("selected", "#ffffff")])
-        style.configure("TScrollbar",
-                        background=CARD, troughcolor=BG, arrowcolor=SUB)
-
-        # ツールバー
-        # v1.9.12: 以前は「Launcher / vX.X.X」という専用のヘッダー行を
-        # ツールバーの上に別枠で表示していたが、その分だけ縦方向の余白を
-        # 消費し、ウィンドウを低く（縦に短く）リサイズした際にツールバー
-        # のボタン文字が上端で見切れる不具合の一因になっていた。
-        # OS のタイトルバーに既に "Launcher vX.X.X" が表示されているため、
-        # 専用ヘッダー行は廃止し、簡易ロゴをツールバー内に統合して
-        # ボタン行全体を1段分上に詰めた。
-        bar = tk.Frame(root, bg=BG)
-        bar.pack(fill="x", padx=18, pady=(10, 6))
-
-        def mkbtn(parent, text, cmd, accent=False):
-            return tk.Button(parent, text=text, command=cmd,
-                             font=FONT, relief="flat", cursor="hand2",
-                             padx=9, pady=6, bd=0,
-                             bg=ACC if accent else CARD,
-                             fg="#fff" if accent else FG,
-                             activebackground="#9a8fff" if accent else "#3a3a55",
-                             activeforeground="#fff" if accent else FG)
-
-        mkbtn(bar, "+ ファイル", self.add_file,   accent=True).pack(side="left", padx=(0,4))
-        mkbtn(bar, "フォルダ",   self.add_folder             ).pack(side="left", padx=(0,4))
-        mkbtn(bar, "URL",        self.add_url                ).pack(side="left", padx=(0,4))
-
-        # 完全に終了ボタン（右寄せ・常時表示）
-        # トレイに常駐させず、ホットキーも含めてアプリを完全に終了する。
-        # 誤操作防止のため確認ダイアログを挟む。
-        quit_btn = mkbtn(bar, "⏻ 完全終了", self._confirm_quit)
-        quit_btn.config(fg="#ff8080", activeforeground="#ffb0b0")
-        quit_btn.pack(side="right", padx=(0, 0))
-
-        # 📂 このファイルの場所を開くボタン（右寄せ）
-        # v1.10.2: スタートアップ登録ボタンとの表示順を入れ替え、
-        # 「完全終了」の隣に配置するよう変更。
-        mkbtn(bar, "📂 このファイルの場所を開く", self._open_self_folder).pack(
-            side="right", padx=(0, 6))
-
-        # スタートアップ登録ボタン（右寄せ・Windows のみ表示）
-        if sys.platform == "win32":
-            self._startup_btn = mkbtn(bar, "", self._toggle_startup)
-            self._startup_btn.pack(side="right", padx=(0, 6))
-            self._update_startup_btn()
-
-        # ⚙ 設定ボタン（右寄せ）
-        # v1.11.4: 「スタートアップ登録」ボタンの左側に隣接する位置へ移動。
-        mkbtn(bar, "⚙ 設定", self._open_settings).pack(side="right", padx=(0, 6))
-
-        # 🔄 再起動ボタン（右寄せ・⚙ 設定ボタンの左に配置）
-        # v1.12.0: ClipHistory.pyw の「🔄 再起動」ボタンを参考に追加。
-        mkbtn(bar, "🔄 再起動", self._restart_app).pack(side="right", padx=(0, 6))
-
-        # v1.9.13: ツールバーのボタン数・ラベルが増えたことで、既定の
-        # ウィンドウ幅（WIN_W）よりボタン列に必要な幅の方が大きくなり、
-        # 右寄せボタン（⚙ 設定 など）が左側のボタンと重なって見切れる
-        # 不具合が発生していた。フォントやOSのDPI設定によって実際に
-        # 必要な幅は変わるため、固定のピクセル値を決め打ちするのではなく、
-        # ここでツールバーの実測の要求幅（winfo_reqwidth）を取得し、
-        # それに収まるようウィンドウの最小幅・初期幅を動的に引き上げる。
-        root.update_idletasks()
-        req_bar_w = bar.winfo_reqwidth() + 36   # bar 自身の左右 padx(18*2) 分
-        min_w = max(self.WIN_W, req_bar_w)
+    # ─── タスクバーアイコン（CLAUDE.md「タスクバーアイコン表示の標準方式」） ──
+    def _apply_icon(self):
+        """winfo_id() は「内側」の描画用HWNDのため、`wm frame` で取得した
+        「外側」フレームHWNDへ WM_SETICON を送る。"""
+        if not os.path.exists(ICON_PATH):
+            return
         try:
-            _cur_minw, cur_minh = root.minsize()
+            self.root.iconbitmap(default=ICON_PATH)
         except Exception:
-            cur_minh = 360
-        root.minsize(min_w, cur_minh or 360)
-        if min_w > root.winfo_width():
-            cur_h = root.winfo_height() or self.WIN_H
-            sw = root.winfo_screenwidth()
-            new_x = max(0, (sw - min_w) // 2)
-            cur_geo = root.geometry()
-            # 既存の y 座標は維持しつつ、幅だけ広げて中央寄せし直す
+            pass
+        if sys.platform != "win32":
+            return
+        try:
+            user32, shell32 = ctypes.windll.user32, ctypes.windll.shell32
+            shell32.ExtractIconExW.restype = ctypes.c_uint
+            shell32.ExtractIconExW.argtypes = [
+                ctypes.c_wchar_p, ctypes.c_int,
+                ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p), ctypes.c_uint]
+            user32.SendMessageW.restype = ctypes.c_void_p
+            user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint,
+                                            ctypes.c_void_p, ctypes.c_void_p]
+            WM_SETICON, ICON_SMALL, ICON_BIG = 0x0080, 0, 1
+            hwnd = ctypes.c_void_p(int(str(self.root.tk.call("wm", "frame", self.root)), 16))
+            h_large, h_small = ctypes.c_void_p(0), ctypes.c_void_p(0)
+            shell32.ExtractIconExW(ICON_PATH, 0, ctypes.byref(h_large), ctypes.byref(h_small), 1)
+            if h_small.value:
+                user32.SendMessageW(hwnd, WM_SETICON, ICON_SMALL, h_small)
+            if h_large.value:
+                user32.SendMessageW(hwnd, WM_SETICON, ICON_BIG, h_large)
+        except Exception:
+            pass
+
+    def _init_taskbar_watcher(self):
+        if sys.platform != "win32":
+            return
+        self._taskbar_watcher = _TaskbarWatcherThread(f"{_WATCHER_CLASS_PREFIX}{os.getpid()}")
+        if self._taskbar_watcher.hwnd:
+            self.root.after(300, self._poll_taskbar_watcher)
+
+    def _poll_taskbar_watcher(self):
+        """監視用スレッドが受け取った合図を Tk のスレッドで処理する（300ms ごと）。"""
+        watcher = self._taskbar_watcher
+        if watcher is None or not watcher.hwnd or self._quitting:
+            return
+        if watcher.show_requested.is_set():
+            watcher.show_requested.clear()
+            self._show_window()
+        if watcher.created.is_set():
+            watcher.created.clear()
+            self._on_taskbar_created()
+        self.root.after(300, self._poll_taskbar_watcher)
+
+    def _on_taskbar_created(self):
+        """エクスプローラーがタスクバーを作り直したら、アイコンとトレイを付け直す。"""
+        for _delay in (0, 100, 400, 1000):
+            self.root.after(_delay, self._apply_icon)
+        if TRAY_AVAILABLE and self._tray_icon is not None:
+            self.root.after(50, self._recreate_tray_icon)
+
+    def _recreate_tray_icon(self):
+        old, self._tray_icon = self._tray_icon, None
+        if old is not None:
             try:
-                y = int(cur_geo.split("+")[-1])
+                old.stop()
             except Exception:
-                y = 80
-            root.geometry(f"{min_w}x{cur_h}+{new_x}+{y}")
+                pass
+        self._setup_tray()
+        # stop() でホットキーが解除される場合があるため登録し直す
+        self.root.after(300, self._register_hotkeys)
 
-        # リストエリア
-        outer = tk.Frame(root, bg=BG)
-        outer.pack(fill="both", expand=True, padx=18, pady=(0, 8))
+    # ─── 画面の組み立て ──────────────────────────────────────────
+    def _build_ui(self):
+        self._setup_tree_style()
+        self._build_toolbar()
+        self._build_list()
+        ctk.CTkButton(self.root, text="▶  起動", height=44, font=ui_font(15, True),
+                      command=self.launch_selected).pack(fill="x", padx=14, pady=(0, 6))
+        self.status_var = tk.StringVar(
+            value="ファイルをドロップするか「＋ ファイル」で追加してください")
+        self._status_label = ctk.CTkLabel(self.root, textvariable=self.status_var, anchor="w",
+                                          font=ui_font(12), text_color=MUTED)
+        self._status_label.pack(fill="x", padx=16, pady=(0, 6))
+        # 右クリックメニュー（開くたびに中身を作る）
+        self._ctx_menu = tk.Menu(self.root, tearoff=0, bg=CARD, fg=FG, activebackground=ACC,
+                                 activeforeground="#ffffff", font=FONT_MENU)
 
-        drop_text = ("ここにファイル・フォルダをドロップ" if DND_AVAILABLE
-                     else "D&D を使うには: pip install tkinterdnd2")
-        self._drop_label = tk.Label(outer, text=drop_text,
-            font=FONT_SM, pady=4,
-            bg=DRAG if DND_AVAILABLE else BAR, fg=SUB)
-        self._drop_label.pack(fill="x", pady=(0, 2))
+    def _setup_tree_style(self):
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        style.configure("MX.Treeview", background=CARD, fieldbackground=CARD, foreground=FG,
+                        rowheight=int(TREE_ROW_H * ui_scale(self.root)), font=FONT, borderwidth=0)
+        style.map("MX.Treeview", background=[("selected", ACC)], foreground=[("selected", "#ffffff")])
+        style.configure("MX.Treeview.Heading", background=BAR, foreground=FG, font=FONT_BOLD,
+                        relief="flat", padding=(6, 4))
+        style.map("MX.Treeview.Heading", background=[("active", ACC)])
+        style.layout("MX.Treeview", [("MX.Treeview.treearea", {"sticky": "nswe"})])
 
-        list_frame = tk.Frame(outer, bg=BG)
+    def _build_toolbar(self):
+        """左：アイテムの追加。右：標準ボタン5点セット（左から
+        🔁再起動 → ⚙設定 → ☆スタートアップ登録 → 📂このファイルの場所を開く → ⏻完全終了）"""
+        bar = ctk.CTkFrame(self.root, fg_color="transparent")
+        bar.pack(fill="x", padx=14, pady=(12, 8))
+        ctk.CTkButton(bar, text="＋ ファイル", width=96, font=ui_font(13, True),
+                      fg_color=GREEN, hover_color=GREEN_HOVER, command=self.add_file).pack(side="left")
+        ctk.CTkButton(bar, text="📁 フォルダ", width=90, command=self.add_folder).pack(side="left", padx=(6, 0))
+        ctk.CTkButton(bar, text="🌐 URL", width=74, command=self.add_url).pack(side="left", padx=(6, 0))
+
+        # pack(side="right") は右から積まれるため逆順で追加する
+        ctk.CTkButton(bar, text="⏻完全終了", width=90, command=self._confirm_quit,
+                      fg_color=RED, hover_color=RED_HOVER).pack(side="right")
+        ctk.CTkButton(bar, text="📂このファイルの場所を開く", width=180,
+                      command=self._open_self_folder).pack(side="right", padx=6)
+        if sys.platform == "win32":
+            self._startup_btn = ctk.CTkButton(bar, text="", width=170, command=self._toggle_startup)
+            self._startup_btn.pack(side="right", padx=(6, 0))
+            self._update_startup_btn()
+        ctk.CTkButton(bar, text="⚙設定", width=70, command=self._open_settings).pack(side="right", padx=(6, 0))
+        ctk.CTkButton(bar, text="🔁再起動", width=80, command=self._restart_app).pack(side="right", padx=(6, 0))
+
+    def _build_list(self):
+        outer = ctk.CTkFrame(self.root, fg_color="transparent")
+        outer.pack(fill="both", expand=True, padx=14, pady=(0, 8))
+        drop_text = ("📥 ここにファイル・フォルダ・URL をドロップして追加　／　"
+                     "ダブルクリック・Enter で起動、右クリックでメニュー"
+                     if DND_AVAILABLE else "D&D を使うには: pip install tkinterdnd2")
+        self._drop_label = ctk.CTkLabel(outer, text=drop_text, height=30, corner_radius=8,
+                                        fg_color=DROP_BG, text_color=MUTED, font=ui_font(12))
+        self._drop_label.pack(fill="x", pady=(0, 6))
+
+        list_frame = ctk.CTkFrame(outer, fg_color=CARD, corner_radius=8)
         list_frame.pack(fill="both", expand=True)
-
-        self.tree = ttk.Treeview(list_frame,
-                                 columns=("type", "name", "hotkey", "path"),
-                                 show="headings", selectmode="browse")
-        self.tree.heading("type",   text="種別")
-        self.tree.heading("name",   text="名前")
-        self.tree.heading("hotkey", text="ホットキー")
-        self.tree.heading("path",   text="パス")
-        self.tree.column("type",   width=70,  minwidth=50,  stretch=False, anchor="center")
-        self.tree.column("name",   width=160, minwidth=80,  stretch=False)
-        self.tree.column("hotkey", width=130, minwidth=80,  stretch=False, anchor="center")
-        # "path" は以前は stretch=True で残り幅に自動追従させていたが、
-        # 内容（実際のパス文字列の長さ）に合わせて自動拡大するように
-        # 変更した（_autosize_path_column）。列自体が広がるため、
-        # 横スクロールバーを端まで動かせば全文が見えるようになる。
-        # ここでの width/minwidth は初期表示用の暫定値（すぐ上書きされる）。
-        self.tree.column("path",   width=380, minwidth=150, stretch=False)
+        self.tree = ttk.Treeview(list_frame, columns=("type", "name", "hotkey", "path"),
+                                 show="headings", selectmode="browse", style="MX.Treeview")
+        scale = ui_scale(self.root)
+        for col, head, width, minw, anchor in (
+                ("type", "種別", 80, 60, "center"), ("name", "名前", 180, 80, "w"),
+                ("hotkey", "ホットキー", 150, 80, "center"), ("path", "パス", 400, 150, "w")):
+            self.tree.heading(col, text=head, anchor=anchor)
+            # name / path は内容に合わせて自動で広がる（_autosize_column）。横スクロールで全文が見える
+            self.tree.column(col, width=int(width * scale), minwidth=int(minw * scale),
+                             stretch=False, anchor=anchor)
         self.tree.tag_configure("file", foreground=COL_FILE)
-        self.tree.tag_configure("dir",  foreground=COL_DIR)
-        self.tree.tag_configure("url",  foreground=COL_URL)
+        self.tree.tag_configure("dir", foreground=COL_DIR)
+        self.tree.tag_configure("url", foreground=COL_URL)
 
-        vsb = PillScrollbar(list_frame, self.tree, orient="vertical",   width=16)
-        hsb = PillScrollbar(list_frame, self.tree, orient="horizontal", width=16)
-        self._vsb = vsb
-        self._hsb = hsb
+        vsb = ctk.CTkScrollbar(list_frame, command=self.tree.yview, height=10)
+        hsb = ctk.CTkScrollbar(list_frame, command=self.tree.xview, orientation="horizontal", width=10)
         self.tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
-        # Treeview／縦スクロールバー／横スクロールバー／角の埋め合わせを grid で配置。
-        # pack だと縦・横スクロールバーの交差する角がどちらにも属さず
-        # 隙間になってしまうため、grid で明示的に角を埋める。
         list_frame.grid_rowconfigure(0, weight=1)
         list_frame.grid_columnconfigure(0, weight=1)
-        self.tree.grid(row=0, column=0, sticky="nsew")
-        vsb.grid(row=0, column=1, sticky="ns")
-        hsb.grid(row=1, column=0, sticky="ew")
-        tk.Frame(list_frame, width=16, height=16, bg=CARD).grid(
-            row=1, column=1, sticky="nsew")
+        self.tree.grid(row=0, column=0, sticky="nsew", padx=(8, 0), pady=(8, 0))
+        vsb.grid(row=0, column=1, sticky="ns", padx=(0, 4), pady=(8, 0))
+        hsb.grid(row=1, column=0, sticky="ew", padx=(8, 0), pady=(0, 6))
 
         self.tree.bind("<Double-1>", lambda e: self.launch_selected())
         self.tree.bind("<Return>",   lambda e: self.launch_selected())
         self.tree.bind("<Button-3>", self._show_context_menu)
         self.tree.bind("<Delete>",   lambda e: self.delete_item())
         self.tree.bind("<F2>",       lambda e: self.edit_item())
-        # 矢印キー（← →）でリストを横スクロール（v1.13.0）
-        # ttk.Treeview の既定の Left/Right（ツリーの折りたたみ/展開用）は
-        # show="headings"（フラットな一覧表示）では特に意味を持たないため、
-        # ここで横スクロールに割り当てる。widget 単位の bind は class 側の
-        # 既定バインドより優先され、より詳細なパターン（<Left>/<Right>）は
-        # 汎用の <KeyPress>（頭文字ジャンプ用）より優先して呼ばれる。
+        # 矢印キー（← →）でリストを左端・右端へ横スクロール（v1.13.0 / v1.13.2）
         self.tree.bind("<Left>",  self._on_tree_arrow_hscroll)
         self.tree.bind("<Right>", self._on_tree_arrow_hscroll)
 
-        # 右クリックメニュー（動的に構築）
-        self._ctx_menu = tk.Menu(root, tearoff=0,
-                                 bg=CARD, fg=FG, activebackground=ACC,
-                                 activeforeground="#fff", font=FONT)
-
-        # 起動ボタン
-        tk.Button(root, text="▶  起動",
-                  font=FONT_BOLD, relief="flat", cursor="hand2",
-                  padx=20, pady=10, bd=0,
-                  bg=ACC, fg="#fff",
-                  activebackground="#9a8fff", activeforeground="#fff",
-                  command=self.launch_selected).pack(fill="x", padx=18, pady=(0, 4))
-
-        # ステータスバー
-        self.status_var = tk.StringVar(
-            value="ファイルをドロップするか「+ ファイル」で追加してください")
-        self._status_label = tk.Label(root, textvariable=self.status_var,
-                 font=FONT_SM, bg=BAR, fg=SUB,
-                 anchor="w", padx=8, pady=3)
-        self._status_label.pack(fill="x")
+    def _set_drop_highlight(self, active: bool):
+        """ドロップ案内の帯を、ドラッグ中は青く光らせる。"""
+        if active:
+            self._drop_label.configure(fg_color=ACC, text_color="#ffffff")
+        else:
+            self._drop_label.configure(fg_color=DROP_BG, text_color=MUTED)
 
     def _setup_dnd(self):
         def on_enter(e):
-            self._drop_label.configure(bg=ACC, fg="#fff")
+            self._set_drop_highlight(True)
         def on_leave(e):
-            self._drop_label.configure(bg=DRAG, fg=SUB)
+            self._set_drop_highlight(False)
         def on_drop(e):
-            self._drop_label.configure(bg=DRAG, fg=SUB)
+            self._set_drop_highlight(False)
             insert_at = self._drop_insert_index(e)   # ドロップ位置 → 挿入先（同一種別内の順序に反映）
             new_items = []
             for p in parse_drop(e.data):
@@ -1889,11 +2109,16 @@ class LauncherApp:
                 self._focus_item(new_items[-1])
                 self._set_status(f"{len(new_items)} 件追加しました（種別ごとに自動整列）")
 
-        for widget in (self._drop_label, self.tree):
-            widget.drop_target_register(DND_FILES)
-            widget.dnd_bind("<<DropEnter>>", on_enter)
-            widget.dnd_bind("<<DropLeave>>", on_leave)
-            widget.dnd_bind("<<Drop>>",      on_drop)
+        targets = [self.root, self.tree, self._drop_label]
+        targets += [w for w in self._drop_label.winfo_children()]   # CTkLabel の中の tk 部品
+        for widget in targets:
+            try:
+                widget.drop_target_register(DND_FILES)
+                widget.dnd_bind("<<DropEnter>>", on_enter)
+                widget.dnd_bind("<<DropLeave>>", on_leave)
+                widget.dnd_bind("<<Drop>>",      on_drop)
+            except Exception:
+                pass
 
     def _drop_insert_index(self, event) -> int:
         """ドロップ位置（画面座標）から挿入先インデックスを求める。
@@ -2158,7 +2383,7 @@ class LauncherApp:
     def _set_status(self, msg: str, warn: bool = False):
         self.status_var.set(msg)
         if hasattr(self, "_status_label"):
-            self._status_label.config(fg="#ff8080" if warn else SUB)
+            self._status_label.configure(text_color=WARN_COL if warn else MUTED)
 
     def add_file(self):
         path = filedialog.askopenfilename(
@@ -2240,12 +2465,24 @@ class LauncherApp:
             messagebox.showinfo("選択なし", "削除するアイテムを選択してください。")
             return
         name = self.items[idx]["name"]
-        if messagebox.askyesno("削除確認", f"「{name}」をリストから削除しますか？"):
+        if messagebox.askyesno("削除確認", f"「{name}」をリストから削除しますか？", parent=self.root):
             self.items.pop(idx)
             save_items(self.items)
             self._refresh_list()
             self._register_hotkeys()
             self._set_status(f"削除しました: {name}")
+            self._select_row(idx)
+
+    def _select_row(self, idx: int):
+        """idx 番目（無ければ最後）の行を選び、見える位置へスクロールしてフォーカスする。"""
+        children = self.tree.get_children()
+        if not children:
+            return
+        iid = children[min(idx, len(children) - 1)]
+        self.tree.selection_set(iid)
+        self.tree.focus(iid)
+        self.tree.see(iid)
+        self.tree.focus_set()
 
     def _center_dialog(self, dlg, parent=None):
         """
@@ -2268,320 +2505,81 @@ class LauncherApp:
 
     def _open_settings(self):
         """⚙ 設定ダイアログを開く。"""
-        dlg = tk.Toplevel(self.root)
-        dlg.title("設定")
-        dlg.configure(bg=BG)
-        dlg.resizable(False, False)
-        dlg.grab_set()
-        dlg.transient(self.root)
-        if os.path.exists(ICON_PATH):
-            try:
-                dlg.iconbitmap(ICON_PATH)
-            except Exception:
-                pass
+        dlg = _new_dialog(self.root, f"{APP_NAME} — 設定")
+        body = ctk.CTkFrame(dlg, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=16, pady=16)
 
-        pad = dict(padx=16, pady=5)
+        box = _section(body, f"⌨ {APP_NAME} 表示ホットキー",
+                       "トレイ常駐中でもこのキーでウィンドウを前面に表示します。")
+        box.pack(fill="x", pady=(0, 10))
+        hk = HotkeyEntry(box, dlg, self.settings.get("self_hotkey", ""),
+                         self._suspend_hotkeys, self._resume_hotkeys)
+        hk.pack(fill="x", padx=12, pady=(2, 2))
+        ctk.CTkLabel(box, text=HotkeyEntry.NOTE, font=ui_font(11), wraplength=520, justify="left",
+                     text_color=MUTED if WINHK_AVAILABLE else WARN_COL,
+                     anchor="w").pack(fill="x", padx=12, pady=(0, 8))
 
-        # ── アプリ自身のホットキー ──
-        tk.Label(dlg, text=f"{APP_NAME} 表示ホットキー", font=FONT_BOLD,
-                 bg=BG, fg=ACC).grid(row=0, column=0, columnspan=3,
-                                      sticky="w", padx=16, pady=(10, 2))
-        tk.Label(dlg, text="（トレイ常駐中でもこのキーでウィンドウを前面に表示）",
-                 font=FONT_SM, bg=BG, fg=SUB).grid(
-            row=1, column=0, columnspan=3, sticky="w", padx=16, pady=(0, 4))
+        row = ctk.CTkFrame(body, fg_color="transparent")
+        row.pack(fill="x", pady=(0, 10))
+        row.grid_columnconfigure((0, 1), weight=1, uniform="col")
+        box2 = _section(row, "🚀 アイテム起動時の動作")
+        box2.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
+        close_var = tk.BooleanVar(value=bool(self.settings.get("close_on_launch", False)))
+        ctk.CTkCheckBox(box2, text="アイテムを起動したら GUI を閉じる",
+                        variable=close_var).pack(anchor="w", padx=16, pady=(4, 12))
+        box3 = _section(row, "✖ 閉じるボタン（×）の動作")
+        box3.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
+        close_btn_var = tk.StringVar(value=self.settings.get("close_button_behavior", "tray"))
+        ctk.CTkRadioButton(box3, text="🗂 トレイに格納", variable=close_btn_var,
+                           value="tray").pack(anchor="w", padx=16, pady=2)
+        ctk.CTkRadioButton(box3, text="⏻ 完全終了", variable=close_btn_var,
+                           value="exit").pack(anchor="w", padx=16, pady=(2, 10))
 
-        tk.Label(dlg, text="ホットキー", font=FONT, bg=BG, fg=FG).grid(
-            row=2, column=0, sticky="w", **pad)
-
-        hk_frame = tk.Frame(dlg, bg=BG)
-        hk_frame.grid(row=2, column=1, columnspan=2, sticky="ew", **pad)
-
-        _held_mods: set = set()
-        _dp_last        = [None, 0.0]   # [key, time]
-
-        hk_var = tk.StringVar(value=self.settings.get("self_hotkey", ""))
-        hk_entry = tk.Entry(hk_frame, textvariable=hk_var, width=24,
-                            font=FONT, bg=CARD, fg=COL_HK,
-                            insertbackground=FG, relief="flat")
-        hk_entry.pack(side="left", fill="x", expand=True)
-
-        MOD_KEYSYMS = {
-            "Control_L", "Control_R",
-            "Shift_L",   "Shift_R",
-            "Alt_L",     "Alt_R",
-            "Super_L",   "Super_R",
-        }
-        _mod_alias = {
-            "Control_L": "ctrl",  "Control_R": "ctrl",
-            "Shift_L":   "shift", "Shift_R":   "shift",
-            "Alt_L":     "alt",   "Alt_R":     "alt",
-            "Super_L":   "win",   "Super_R":   "win",
-        }
-
-        def _on_focusin(event):
-            hk_entry.config(bg="#3a3a20")
-
-        def _on_focusout(event):
-            hk_entry.config(bg=CARD)
-
-        def _on_mod_press(event):
-            import time
-            keysym = event.keysym
-            norm = _mod_alias.get(keysym)
-            if norm and not _held_mods:
-                now = time.time()
-                if _dp_last[0] == norm and (now - _dp_last[1]) <= 1.0:
-                    hk_var.set(f"{norm}+{norm}")
-                    _dp_last[0], _dp_last[1] = None, 0.0
-                else:
-                    hk_var.set(f"（{norm} をもう一度押してください）")
-                    _dp_last[0], _dp_last[1] = norm, now
-            _held_mods.add(keysym)
-
-        def _on_mod_release(event):
-            _held_mods.discard(event.keysym)
-
-        EDIT_PASSTHROUGH_KEYS = {"BackSpace", "Delete", "Left", "Right", "Home", "End"}
-
-        def _on_keypress(event):
-            ignore_syms = set(MOD_KEYSYMS) | {
-                "Caps_Lock", "Num_Lock", "Scroll_Lock", "Tab", "Escape"}
-            if event.keysym in ignore_syms:
-                return
-            held = _held_mods
-            has_ctrl  = any(k in held for k in ("Control_L", "Control_R"))
-            has_alt   = any(k in held for k in ("Alt_L",     "Alt_R"))
-            has_shift = any(k in held for k in ("Shift_L",   "Shift_R"))
-            has_win   = any(k in held for k in ("Super_L",   "Super_R"))
-
-            if not has_ctrl and not has_alt and not has_shift and not has_win:
-                # 修飾キーなし
-                if event.keysym in EDIT_PASSTHROUGH_KEYS:
-                    # カーソル移動・削除は通常のテキスト編集として処理
-                    _dp_last[0], _dp_last[1] = None, 0.0
-                    return
-                if event.char and event.char.isprintable():
-                    # 英数字・記号などは直接入力としてそのまま入力させる
-                    _dp_last[0], _dp_last[1] = None, 0.0
-                    return
-                # F1〜F12・方向キー・Enter等はダブルプレス候補
-                import time
-                key = event.keysym.lower()
-                _alias = {
-                    "return": "enter", "prior": "page_up", "next": "page_down",
-                    "up": "up", "down": "down", "space": "space",
-                }
-                key = _alias.get(key, key)
-                now = time.time()
-                if _dp_last[0] == key and (now - _dp_last[1]) <= 1.0:
-                    hk_var.set(f"{key}+{key}")
-                    _dp_last[0], _dp_last[1] = None, 0.0
-                else:
-                    hk_var.set(f"（{key} をもう一度押してください）")
-                    _dp_last[0], _dp_last[1] = key, now
-                return "break"
-
-            key = event.keysym.lower()
-            _alias = {
-                "return": "enter", "prior": "page_up", "next": "page_down",
-                "delete": "delete", "insert": "insert", "home": "home",
-                "end": "end", "up": "up", "down": "down",
-                "left": "left", "right": "right",
-                "space": "space", "backspace": "backspace",
-            }
-            key = _alias.get(key, key)
-
-            # 数字キーは Shift 併用時に keysym が記号（例: '1'+Shift → 'exclam'）
-            # に変わってしまうため、物理キーコード（Win32 VK コードと一致し、
-            # digitキーは 0x30-0x39 で Shift の有無に関わらず不変）から
-            # 数字を判定し直す。日本語配列キーボードでも VK コードは同じ。
-            kc = getattr(event, "keycode", None)
-            if kc is not None and 48 <= kc <= 57:
-                key = chr(kc)
-
-            # 通常コンボ（自動入力）
-            _dp_last[0], _dp_last[1] = None, 0.0
-            mods = []
-            if has_ctrl:  mods.append("ctrl")
-            if has_alt:   mods.append("alt")
-            if has_shift: mods.append("shift")
-            if has_win:   mods.append("win")
-            hk_var.set("+".join(mods + [key]))
-            return "break"
-
-        hk_entry.bind("<KeyPress>",  _on_keypress)
-        hk_entry.bind("<FocusIn>",   _on_focusin)
-        hk_entry.bind("<FocusOut>",  _on_focusout)
-        _bind_hotkey_capture_suspend(hk_entry, dlg,
-                                     self._suspend_hotkeys, self._resume_hotkeys)
-        for sym in MOD_KEYSYMS:
-            hk_entry.bind(f"<KeyPress-{sym}>",   _on_mod_press)
-            hk_entry.bind(f"<KeyRelease-{sym}>", _on_mod_release)
-
-        def _clear():
-            hk_var.set("")
-            hk_entry.focus_set()
-
-        tk.Button(hk_frame, text="✕", font=FONT,
-                  bg=CARD, fg=SUB, relief="flat",
-                  activebackground="#3a3a55", activeforeground=FG,
-                  command=_clear).pack(side="left", padx=(6, 0))
-
-        hk_note = ("クリックして直接入力できます。Ctrl・Alt・Shift・Winを押しな"
-                   "がら他のキーを押すか、F3など2回押しで自動入力されます"
-                   if WINHK_AVAILABLE else "※ Windows 専用機能です")
-        tk.Label(dlg, text=hk_note, font=FONT_SM, bg=BG,
-                 fg=SUB if WINHK_AVAILABLE else "#ff8080").grid(
-            row=3, column=1, columnspan=2, sticky="w", padx=16, pady=(0, 6))
-
-        # ── アイテム起動時の動作 ──
-        tk.Frame(dlg, bg=SUB, height=1).grid(
-            row=4, column=0, columnspan=3, sticky="ew", padx=16, pady=(0, 6))
-
-        tk.Label(dlg, text="アイテム起動時の動作", font=FONT_BOLD,
-                 bg=BG, fg=ACC).grid(row=5, column=0, columnspan=3,
-                                      sticky="w", padx=16, pady=(0, 2))
-
-        close_var = tk.BooleanVar(
-            value=bool(self.settings.get("close_on_launch", False)))
-        tk.Checkbutton(dlg, text="アイテムを起動したら GUI を閉じる",
-                       variable=close_var, font=FONT, bg=BG, fg=FG,
-                       selectcolor=CARD, activebackground=BG,
-                       activeforeground=ACC).grid(
-            row=6, column=0, columnspan=3, sticky="w", padx=16, pady=(0, 6))
-
-        # ── ウィンドウを閉じる(×)ボタンの動作 ──（v1.13.0）
-        tk.Frame(dlg, bg=SUB, height=1).grid(
-            row=7, column=0, columnspan=3, sticky="ew", padx=16, pady=(0, 6))
-
-        tk.Label(dlg, text="ウィンドウを閉じる（×）ボタンの動作", font=FONT_BOLD,
-                 bg=BG, fg=ACC).grid(row=8, column=0, columnspan=3,
-                                      sticky="w", padx=16, pady=(0, 4))
-
-        close_btn_var = tk.StringVar(
-            value=self.settings.get("close_button_behavior", "tray"))
-        close_btn_frame = tk.Frame(dlg, bg=BG)
-        close_btn_frame.grid(row=9, column=0, columnspan=3, sticky="w",
-                             padx=16, pady=(0, 6))
-        tk.Radiobutton(close_btn_frame, text="🗂 トレイに格納",
-                       variable=close_btn_var, value="tray",
-                       font=FONT, bg=BG, fg=FG, selectcolor=CARD,
-                       activebackground=BG, activeforeground=ACC).pack(
-            anchor="w")
-        tk.Radiobutton(close_btn_frame, text="⏻ 完全終了",
-                       variable=close_btn_var, value="exit",
-                       font=FONT, bg=BG, fg=FG, selectcolor=CARD,
-                       activebackground=BG, activeforeground=ACC).pack(
-            anchor="w")
-
-        # ── フォルダ・ショートカット ──（v1.15.0：3セクションを統合し2列配置に）
         if sys.platform == "win32":
-            tk.Frame(dlg, bg=SUB, height=1).grid(
-                row=10, column=0, columnspan=3, sticky="ew", padx=16, pady=(0, 6))
-
-            tk.Label(dlg, text="フォルダ・ショートカット", font=FONT_BOLD,
-                     bg=BG, fg=ACC).grid(row=11, column=0, columnspan=3,
-                                          sticky="w", padx=16, pady=(0, 4))
-
-            folder_frame = tk.Frame(dlg, bg=BG)
-            folder_frame.grid(row=12, column=0, columnspan=3, sticky="ew",
-                               padx=16, pady=(0, 6))
-            folder_frame.columnconfigure(0, weight=1)
-            folder_frame.columnconfigure(1, weight=1)
-
-            folder_btn_kwargs = dict(
-                font=FONT, relief="flat", cursor="hand2", anchor="w",
-                padx=8, pady=5, bd=0, bg=CARD, fg=FG,
-                activebackground="#3a3a55", activeforeground=FG)
-
-            tk.Button(folder_frame, text="📂 スタートアップフォルダを開く",
-                      command=self._open_startup_folder,
-                      **folder_btn_kwargs).grid(
-                row=0, column=0, sticky="ew", padx=(0, 4), pady=3)
-            tk.Button(folder_frame, text="📂 送るフォルダを開く",
-                      command=self._open_sendto_folder,
-                      **folder_btn_kwargs).grid(
-                row=0, column=1, sticky="ew", padx=(4, 0), pady=3)
-            tk.Button(folder_frame, text="📂 デスクトップフォルダを開く",
-                      command=self._open_desktop_folder,
-                      **folder_btn_kwargs).grid(
-                row=1, column=0, sticky="ew", padx=(0, 4), pady=3)
-            tk.Button(folder_frame, text="🖥 デスクトップにショートカットを作成",
-                      command=self._create_self_desktop_shortcut,
-                      **folder_btn_kwargs).grid(
-                row=1, column=1, sticky="ew", padx=(4, 0), pady=3)
-            tk.Button(folder_frame, text="📂 ダウンロードフォルダを開く",
-                      command=self._open_downloads_folder,
-                      **folder_btn_kwargs).grid(
-                row=2, column=0, sticky="ew", padx=(0, 4), pady=3)
-            tk.Button(folder_frame, text="🗓 タスクスケジューラーを開く",
-                      command=self._open_task_scheduler,
-                      **folder_btn_kwargs).grid(
-                row=2, column=1, sticky="ew", padx=(4, 0), pady=3)
-            tk.Button(folder_frame, text="☁ OneDrive を開く",
-                      command=self._open_onedrive_folder,
-                      **folder_btn_kwargs).grid(
-                row=3, column=0, sticky="ew", padx=(0, 4), pady=3)
-            tk.Button(folder_frame, text="🎛 コントロールパネルを開く",
-                      command=self._open_control_panel,
-                      **folder_btn_kwargs).grid(
-                row=3, column=1, sticky="ew", padx=(4, 0), pady=3)
-
-        # OK / キャンセル
-        bf = tk.Frame(dlg, bg=BG)
-        bf.grid(row=13, column=0, columnspan=3, pady=(3, 10))
+            self._build_folder_section(body)
 
         def _ok():
-            hk = hk_var.get().strip()
-            if hk.startswith("（") and hk.endswith("）"):
-                hk = ""
-            hk = _normalize_hotkey_text(hk)
-            if hk and not _validate_hotkey_text(hk):
-                messagebox.showwarning(
-                    "ホットキー形式エラー",
-                    f"「{hk}」は認識できないホットキー形式です。\n"
-                    "例: ctrl+shift+1 ／ alt+f5 ／ f1+f1（ダブルプレス）\n"
-                    "使用できるキー: a〜z, 0〜9, F1〜F12, space, enter, tab, escape,\n"
-                    "backspace, delete, insert, home, end, page_up, page_down,\n"
-                    "up, down, left, right, numpad0〜9\n"
-                    "修飾キー: ctrl, alt, shift, win",
-                    parent=dlg)
+            new_hk = hk.get_hotkey()
+            if _hotkey_format_error(new_hk, dlg):
                 return
-            if hk:
-                owner = self._find_hotkey_owner(hk, exclude_self=True)
-                if owner:
-                    messagebox.showwarning(
-                        "ホットキーが重複しています",
-                        f"ホットキー「{hk}」は既に「{owner}」に設定されています。\n"
-                        "1つのホットキーは1つの項目にのみ設定できます。\n"
-                        "別のキーを選択するか、先に競合する項目のホットキーを"
-                        "解除してください。",
-                        parent=dlg)
-                    return
-            self.settings["self_hotkey"] = hk
+            owner = self._find_hotkey_owner(new_hk, exclude_self=True) if new_hk else None
+            if owner:
+                _hotkey_conflict_warning(new_hk, owner, dlg)
+                return
+            self.settings["self_hotkey"] = new_hk
             self.settings["close_on_launch"] = close_var.get()
             self.settings["close_button_behavior"] = close_btn_var.get()
             save_settings(self.settings)
             self._register_hotkeys()
-            if hk:
-                self._set_status(f"{APP_NAME} ホットキー設定: {hk}")
-            else:
-                self._set_status(f"{APP_NAME} ホットキーをクリアしました")
+            self._set_status(f"{APP_NAME} ホットキー設定: {new_hk}" if new_hk
+                             else f"{APP_NAME} ホットキーをクリアしました")
             dlg.destroy()
 
-        tk.Button(bf, text="OK", width=10, font=FONT,
-                  bg=ACC, fg="#fff", relief="flat",
-                  activebackground="#9a8fff", activeforeground="#fff",
-                  command=_ok).pack(side="left", padx=6)
-        tk.Button(bf, text="キャンセル", width=10, font=FONT,
-                  bg=CARD, fg=FG, relief="flat",
-                  activebackground="#3a3a55", activeforeground=FG,
-                  command=dlg.destroy).pack(side="left", padx=6)
+        _dialog_ok_cancel(body, _ok, dlg.destroy)
+        dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
+        _show_dialog(dlg, self.root, focus=hk.focus_input)
 
-        dlg.columnconfigure(1, weight=1)
-        self._center_dialog(dlg)
-        self._attach_follow(dlg)
-        dlg.wait_window()
+    def _build_folder_section(self, parent):
+        """⚙設定の「フォルダ・ショートカット」（2列のボタン）。"""
+        box = _section(parent, "📁 フォルダ・ショートカット")
+        box.pack(fill="x", pady=(0, 10))
+        grid = ctk.CTkFrame(box, fg_color="transparent")
+        grid.pack(fill="x", padx=12, pady=(2, 10))
+        grid.grid_columnconfigure((0, 1), weight=1, uniform="col")
+        buttons = [
+            ("📂 スタートアップフォルダを開く", self._open_startup_folder),
+            ("📂 送るフォルダを開く", self._open_sendto_folder),
+            ("📂 デスクトップフォルダを開く", self._open_desktop_folder),
+            ("🖥 デスクトップにショートカットを作成", self._create_self_desktop_shortcut),
+            ("📂 ダウンロードフォルダを開く", self._open_downloads_folder),
+            ("🗓 タスクスケジューラーを開く", self._open_task_scheduler),
+            ("☁ OneDrive を開く", self._open_onedrive_folder),
+            ("🎛 コントロールパネルを開く", self._open_control_panel),
+        ]
+        for i, (text, cmd) in enumerate(buttons):
+            ctk.CTkButton(grid, text=text, anchor="w", fg_color=GRAY, hover_color=GRAY_HOVER,
+                          command=cmd).grid(row=i // 2, column=i % 2, sticky="ew",
+                                            padx=(0, 4) if i % 2 == 0 else (4, 0), pady=3)
 
     def _open_self_folder(self):
         """このツール（.pyw、またはビルドされたexe）をエクスプローラーで選択状態にして開き、
@@ -3258,24 +3256,20 @@ class LauncherApp:
     # ─── スタートアップ ───────────────────────────────────────────
 
     def _update_startup_btn(self):
-        """登録状態に合わせてボタンラベル・色を更新する。"""
+        """登録状態に合わせてボタンの文字・色を更新する。"""
         registered = StartupManager.is_registered()
         self._startup_registered_state = registered
         if registered:
-            self._startup_btn.config(
-                text="✓ スタートアップ登録済み",
-                bg="#2a4a2a", fg="#80ff80",
-                activebackground="#3a5a3a", activeforeground="#80ff80")
+            self._startup_btn.configure(text="✓ スタートアップ登録済み",
+                                        fg_color=GREEN, hover_color=GREEN_HOVER)
         else:
-            self._startup_btn.config(
-                text="☆ スタートアップに登録",
-                bg=CARD, fg=FG,
-                activebackground="#3a3a55", activeforeground=FG)
+            theme = ctk.ThemeManager.theme["CTkButton"]
+            self._startup_btn.configure(text="☆スタートアップ登録",
+                                        fg_color=theme["fg_color"], hover_color=theme["hover_color"])
 
     def _poll_startup_status(self):
         """スタートアップフォルダのショートカットをユーザーが手動で削除
-        （またはコピー等で追加）した場合でも、ボタン表示が実際の登録状態と
-        食い違ったままにならないよう、定期的に実際の状態を確認して同期する
+        （またはコピー等で追加）した場合でも、ボタン表示を実際の登録状態に合わせる
         （D:\\TOOLS\\CLAUDE.md「スタートアップ登録ボタンの標準仕様」参照）。"""
         try:
             if StartupManager.is_registered() != getattr(self, "_startup_registered_state", None):
@@ -3285,54 +3279,25 @@ class LauncherApp:
         self.root.after(2000, self._poll_startup_status)
 
     def _prompt_startup_mode(self):
-        """
-        スタートアップ新規登録専用のダイアログ。
-        PC起動時にこのアプリが自動起動する際の挙動
-        （タスクトレイに格納 / GUIを画面に表示）をユーザーに選ばせる。
-        OK 押下時は True（タスクトレイ格納）/ False（GUI表示）を返し、
-        キャンセル時は None を返す。
-        """
-        # トレイに格納された状態（ウィンドウが withdraw 中）からの呼び出しでも
-        # このダイアログ自体は必ず見える位置に表示する。
+        """スタートアップ新規登録時に、PC起動時の挙動を選ばせる。
+        OK なら True（トレイ格納）／False（GUI表示）、キャンセルなら None を返す。"""
+        # トレイに格納中（withdraw 中）からの呼び出しでも、ダイアログは見える位置に出す
         if self.root.state() == "withdrawn":
             self.root.deiconify()
             self.root.lift()
 
-        dlg = tk.Toplevel(self.root)
-        dlg.title("スタートアップ登録")
-        dlg.configure(bg=BG)
-        dlg.resizable(False, False)
-        dlg.grab_set()
-        dlg.transient(self.root)
-        if os.path.exists(ICON_PATH):
-            try:
-                dlg.iconbitmap(ICON_PATH)
-            except Exception:
-                pass
-
-        tk.Label(dlg, text="PC起動時の動作を選んでください", font=FONT_BOLD,
-                 bg=BG, fg=ACC).pack(padx=20, pady=(18, 2), anchor="w")
-        tk.Label(dlg,
-                 text=f"スタートアップから {APP_NAME} が自動起動する際の挙動です。",
-                 font=FONT_SM, bg=BG, fg=SUB).pack(padx=20, pady=(0, 12),
-                                                     anchor="w")
-
+        dlg = _new_dialog(self.root, "スタートアップ登録")
+        body = ctk.CTkFrame(dlg, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=16, pady=16)
+        box = _section(body, "🚀 PC起動時の動作を選んでください",
+                       f"スタートアップから {APP_NAME} が自動起動する際の挙動です。")
+        box.pack(fill="x", pady=(0, 10))
         mode_var = tk.StringVar(
-            value="tray" if bool(self.settings.get("startup_minimized", True))
-                  else "gui")
-
-        radio_frame = tk.Frame(dlg, bg=BG)
-        radio_frame.pack(padx=20, pady=(0, 16), anchor="w")
-        tk.Radiobutton(radio_frame, text="🗂 タスクトレイに格納して起動する",
-                       variable=mode_var, value="tray",
-                       font=FONT, bg=BG, fg=FG, selectcolor=CARD,
-                       activebackground=BG, activeforeground=ACC).pack(
-            anchor="w")
-        tk.Radiobutton(radio_frame, text="🪟 GUI を画面に出現させる",
-                       variable=mode_var, value="gui",
-                       font=FONT, bg=BG, fg=FG, selectcolor=CARD,
-                       activebackground=BG, activeforeground=ACC).pack(
-            anchor="w")
+            value="tray" if bool(self.settings.get("startup_minimized", True)) else "gui")
+        ctk.CTkRadioButton(box, text="🗂 タスクトレイに格納して起動する", variable=mode_var,
+                           value="tray").pack(anchor="w", padx=16, pady=2)
+        ctk.CTkRadioButton(box, text="🪟 GUI を画面に出現させる", variable=mode_var,
+                           value="gui").pack(anchor="w", padx=16, pady=(2, 10))
 
         result = {"value": None}
 
@@ -3340,25 +3305,9 @@ class LauncherApp:
             result["value"] = (mode_var.get() == "tray")
             dlg.destroy()
 
-        def _cancel():
-            result["value"] = None
-            dlg.destroy()
-
-        bf = tk.Frame(dlg, bg=BG)
-        bf.pack(pady=(0, 16))
-        tk.Button(bf, text="OK", width=10, font=FONT,
-                  bg=ACC, fg="#fff", relief="flat",
-                  activebackground="#9a8fff", activeforeground="#fff",
-                  command=_ok).pack(side="left", padx=6)
-        tk.Button(bf, text="キャンセル", width=10, font=FONT,
-                  bg=CARD, fg=FG, relief="flat",
-                  activebackground="#3a3a55", activeforeground=FG,
-                  command=_cancel).pack(side="left", padx=6)
-
-        dlg.protocol("WM_DELETE_WINDOW", _cancel)
-        self._center_dialog(dlg)
-        self._attach_follow(dlg)
-        dlg.wait_window()
+        _dialog_ok_cancel(body, _ok, dlg.destroy)
+        dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
+        _show_dialog(dlg, self.root)
         return result["value"]
 
     def _toggle_startup(self):
@@ -3442,6 +3391,8 @@ class LauncherApp:
     def _show_window(self):
         self.root.deiconify()
         self.root.lift()
+        self.root.attributes("-topmost", True)
+        self.root.after(500, lambda: self.root.attributes("-topmost", False))
         self.root.focus_force()
         # 表示直後から頭文字キーで選択できるようリストへフォーカス
         self.root.after(50, self.tree.focus_set)
@@ -3506,6 +3457,9 @@ class LauncherApp:
                 self._tray_icon.stop()
             except Exception:
                 pass
+        self._quitting = True
+        if self._taskbar_watcher is not None:
+            self._taskbar_watcher.stop()
         self.root.destroy()
 
     def _on_close(self):
@@ -3581,330 +3535,123 @@ class LauncherApp:
 
 # ─── 編集ダイアログ ────────────────────────────────────────────
 class _EditDialog:
+    """アイテムの追加・編集ダイアログ（種別・名前・パス／URL・ホットキー）。"""
+
     def __init__(self, parent, title, name, path, kind, hotkey="",
                  conflict_checker=None, hotkey_suspend=None, hotkey_resume=None):
-        self.result    = None
-        self._kind_var = None
-        self._held_mods: set = set()   # 現在押下中の修飾キー keysym
-        # 呼び出し側から渡される、ホットキー重複チェック用の callable。
+        self.result = None
+        self._parent = parent
         # conflict_checker(hk) -> 既にそのホットキーを使っている項目名 or None
         self._conflict_checker = conflict_checker
 
-        dlg = tk.Toplevel(parent)
-        dlg.title(title)
-        dlg.configure(bg=BG)
-        dlg.resizable(False, False)
-        dlg.grab_set()
-        dlg.transient(parent)
+        dlg = _new_dialog(parent, title)
+        self._dlg = dlg
+        body = ctk.CTkFrame(dlg, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=16, pady=16)
+        box = ctk.CTkFrame(body, corner_radius=8)
+        box.pack(fill="x", pady=(0, 10))
+        box.grid_columnconfigure(1, weight=1)
 
-        if os.path.exists(ICON_PATH):
-            try:
-                dlg.iconbitmap(ICON_PATH)
-            except Exception:
-                pass
-
-        pad = dict(padx=16, pady=6)
-
-        # 種別ラジオ
         self._kind_var = tk.StringVar(value=kind)
-        kf = tk.Frame(dlg, bg=BG)
-        kf.grid(row=0, column=0, columnspan=3, sticky="w", **pad)
-        tk.Label(kf, text="種別:", font=FONT, bg=BG, fg=FG).pack(side="left")
-        for val, label in (("file", "[File] ファイル"), ("dir", "[Dir] フォルダ"), ("url", "[URL] URL")):
-            tk.Radiobutton(kf, text=label, variable=self._kind_var, value=val,
-                           font=FONT, bg=BG, fg=FG, selectcolor=CARD,
-                           activebackground=BG, activeforeground=ACC,
-                           command=self._on_kind_change
-                           ).pack(side="left", padx=6)
+        ctk.CTkLabel(box, text="種別", font=ui_font(13, True)).grid(row=0, column=0, sticky="w",
+                                                                  padx=(14, 8), pady=(12, 6))
+        kinds = ctk.CTkFrame(box, fg_color="transparent")
+        kinds.grid(row=0, column=1, columnspan=2, sticky="w", padx=(0, 14), pady=(12, 6))
+        for val, label in (("file", "📄 ファイル"), ("dir", "📁 フォルダ"), ("url", "🌐 URL")):
+            ctk.CTkRadioButton(kinds, text=label, variable=self._kind_var, value=val,
+                               command=self._on_kind_change).pack(side="left", padx=(0, 14))
 
-        tk.Label(dlg, text="名前", font=FONT, bg=BG, fg=FG).grid(
-            row=1, column=0, sticky="w", **pad)
+        ctk.CTkLabel(box, text="名前", font=ui_font(13, True)).grid(row=1, column=0, sticky="w",
+                                                                  padx=(14, 8), pady=6)
         self._name_var = tk.StringVar(value=name)
-        tk.Entry(dlg, textvariable=self._name_var, width=38,
-                 font=FONT, bg=CARD, fg=FG,
-                 insertbackground=FG, relief="flat").grid(
-            row=1, column=1, columnspan=2, sticky="ew", **pad)
+        self._name_entry = ctk.CTkEntry(box, textvariable=self._name_var, width=420, height=34,
+                                        font=ui_font(14))
+        self._name_entry.grid(row=1, column=1, columnspan=2, sticky="ew", padx=(0, 14), pady=6)
 
-        self._path_label = tk.Label(dlg, text="パス" if kind != "url" else "URL",
-                                    font=FONT, bg=BG, fg=FG)
-        self._path_label.grid(row=2, column=0, sticky="w", **pad)
+        self._path_label = ctk.CTkLabel(box, text="URL" if kind == "url" else "パス",
+                                        font=ui_font(13, True))
+        self._path_label.grid(row=2, column=0, sticky="w", padx=(14, 8), pady=6)
         self._path_var = tk.StringVar(value=path)
-        tk.Entry(dlg, textvariable=self._path_var, width=32,
-                 font=FONT, bg=CARD, fg=FG,
-                 insertbackground=FG, relief="flat").grid(
-            row=2, column=1, sticky="ew", **pad)
-        self._browse_btn = tk.Button(dlg, text="...", font=FONT, bg=CARD, fg=FG, relief="flat",
-                  activebackground="#3a3a55", activeforeground=FG,
-                  command=self._browse)
-        self._browse_btn.grid(row=2, column=2, **pad)
-        # URLモードの初期状態を反映
+        ctk.CTkEntry(box, textvariable=self._path_var, height=34, font=ui_font(14)).grid(
+            row=2, column=1, sticky="ew", pady=6)
+        self._browse_btn = ctk.CTkButton(box, text="…", width=40, height=34, fg_color=GRAY,
+                                         hover_color=GRAY_HOVER, command=self._browse)
+        self._browse_btn.grid(row=2, column=2, padx=(6, 14), pady=6)
         if kind == "url":
             self._browse_btn.grid_remove()
 
-        # ─── ホットキー行 ───────────────────────────────────────────
-        tk.Label(dlg, text="ホットキー", font=FONT, bg=BG, fg=FG).grid(
-            row=3, column=0, sticky="w", **pad)
+        ctk.CTkLabel(box, text="ホットキー", font=ui_font(13, True)).grid(row=3, column=0, sticky="w",
+                                                                       padx=(14, 8), pady=6)
+        self._hk = HotkeyEntry(box, dlg, hotkey, hotkey_suspend, hotkey_resume)
+        self._hk.grid(row=3, column=1, columnspan=2, sticky="ew", padx=(0, 14), pady=6)
+        ctk.CTkLabel(box, text=HotkeyEntry.NOTE, font=ui_font(11), wraplength=440, justify="left",
+                     text_color=MUTED if WINHK_AVAILABLE else WARN_COL,
+                     anchor="w").grid(row=4, column=1, columnspan=2, sticky="w", padx=(0, 14), pady=(0, 12))
 
-        hk_frame = tk.Frame(dlg, bg=BG)
-        hk_frame.grid(row=3, column=1, columnspan=2, sticky="ew", **pad)
+        _dialog_ok_cancel(body, self._ok, dlg.destroy)
+        dlg.bind("<Return>", lambda e: self._ok() if e.widget is not self._hk.entry._entry else None)
 
-        self._hk_var = tk.StringVar(value=hotkey)
-        self._hk_entry = tk.Entry(hk_frame, textvariable=self._hk_var, width=24,
-                                  font=FONT, bg=CARD, fg=COL_HK,
-                                  insertbackground=FG, relief="flat")
-        self._hk_entry.pack(side="left", fill="x", expand=True)
-        # 常に直接編集可能。クリックしてカーソルを置けば手動入力でき、
-        # Ctrl/Alt/Shift/Win を押しながら他のキーを押すと自動入力される。
-        self._hk_entry.bind("<KeyPress>",  self._on_entry_keypress)
-        self._hk_entry.bind("<FocusIn>",   self._on_entry_focusin)
-        self._hk_entry.bind("<FocusOut>",  self._on_entry_focusout)
-        _bind_hotkey_capture_suspend(self._hk_entry, dlg,
-                                     hotkey_suspend, hotkey_resume)
-        # 修飾キーの押下／離上を keysym で追跡
-        for sym in self._MOD_KEYSYMS:
-            self._hk_entry.bind(f"<KeyPress-{sym}>",   self._on_mod_press)
-            self._hk_entry.bind(f"<KeyRelease-{sym}>", self._on_mod_release)
-
-        tk.Button(hk_frame, text="✕", font=FONT,
-                  bg=CARD, fg=SUB, relief="flat",
-                  activebackground="#3a3a55", activeforeground=FG,
-                  command=self._clear_hotkey).pack(side="left", padx=(6, 0))
-
-        hk_note = ("クリックして直接入力できます。Ctrl・Alt・Shift・Winを押しな"
-                   "がら他のキーを押すか、F3など2回押しで自動入力されます"
-                   if WINHK_AVAILABLE else "※ Windows 専用機能です")
-        tk.Label(dlg, text=hk_note, font=FONT_SM, bg=BG,
-                 fg=SUB if WINHK_AVAILABLE else "#ff8080").grid(
-            row=4, column=1, columnspan=2, sticky="w", padx=16, pady=(0, 4))
-
-        bf = tk.Frame(dlg, bg=BG)
-        bf.grid(row=5, column=0, columnspan=3, pady=(8, 14))
-        tk.Button(bf, text="OK", width=10, font=FONT,
-                  bg=ACC, fg="#fff", relief="flat",
-                  activebackground="#9a8fff", activeforeground="#fff",
-                  command=lambda: self._ok(dlg)).pack(side="left", padx=6)
-        tk.Button(bf, text="キャンセル", width=10, font=FONT,
-                  bg=CARD, fg=FG, relief="flat",
-                  activebackground="#3a3a55", activeforeground=FG,
-                  command=dlg.destroy).pack(side="left", padx=6)
-
-        dlg.columnconfigure(1, weight=1)
-        _center_dialog_on(dlg, parent)
-        _attach_follow_on(parent, dlg)
-        self._dlg = dlg
-
-    def _on_entry_focusin(self, event):
-        """入力欄にカーソルが入ったら見た目を編集中の色にする。"""
-        self._hk_entry.config(bg="#3a3a20")
-
-    # 実際に押下中の修飾キーを keysym で追跡するセット
-    _MOD_KEYSYMS = {
-        "Control_L", "Control_R",
-        "Shift_L",   "Shift_R",
-        "Alt_L",     "Alt_R",
-        "Super_L",   "Super_R",
-    }
-
-    def _on_mod_press(self, event):
-        """
-        修飾キーが押された。
-        ダブルプレス判定もここで行う（修飾キー単体のダブルプレス登録用）。
-        """
-        import time
-        keysym = event.keysym
-
-        # 修飾キー名 → 正規化キー名
-        _mod_alias = {
-            "Control_L": "ctrl",  "Control_R": "ctrl",
-            "Shift_L":   "shift", "Shift_R":   "shift",
-            "Alt_L":     "alt",   "Alt_R":     "alt",
-            "Super_L":   "win",   "Super_R":   "win",
-        }
-        norm = _mod_alias.get(keysym)
-
-        # 他の修飾キーが押されていなければダブルプレス候補
-        if norm and not self._held_mods:
-            now = time.time()
-            last_key, last_time = getattr(self, "_dp_last", (None, 0.0))
-            if last_key == norm and (now - last_time) <= 1.0:
-                # 2回目 → 確定
-                self._hk_var.set(f"{norm}+{norm}")
-                self._dp_last = (None, 0.0)
-            else:
-                # 1回目 → 待機表示
-                self._hk_var.set(f"（{norm} をもう一度押してください）")
-                self._dp_last = (norm, now)
-
-        self._held_mods.add(keysym)
-
-    def _on_mod_release(self, event):
-        """修飾キーが離されたらセットから除去。"""
-        self._held_mods.discard(event.keysym)
-
-    # テキスト編集に使うキーはダブルプレス判定の対象外にして通常動作させる
-    _EDIT_PASSTHROUGH_KEYS = {"BackSpace", "Delete", "Left", "Right", "Home", "End"}
-
-    def _on_entry_keypress(self, event):
-        """
-        Ctrl/Alt/Shift/Win のいずれかを押しながら他のキーを押すと、
-        'ctrl+shift+m' 形式で自動入力する。
-        修飾キーなしのキー入力のうち、英数字などの印字可能文字は
-        通常のテキスト編集としてそのまま入力される（直接入力）。
-        F1〜F12・方向キーなど文字を入力しないキーは、1秒以内に
-        同じキーを2回押すと 'f3+f3' 形式でダブルプレス登録される。
-        """
-        # 修飾キー自体・無視キーは _on_mod_press で処理済みなのでここでは弾く
-        ignore_syms = set(self._MOD_KEYSYMS) | {
-            "Caps_Lock", "Num_Lock", "Scroll_Lock", "Tab", "Escape",
-        }
-        if event.keysym in ignore_syms:
-            return
-
-        # 押下中の修飾キーを判定
-        held = self._held_mods
-        has_ctrl  = any(k in held for k in ("Control_L", "Control_R"))
-        has_alt   = any(k in held for k in ("Alt_L",     "Alt_R"))
-        has_shift = any(k in held for k in ("Shift_L",   "Shift_R"))
-        has_win   = any(k in held for k in ("Super_L",   "Super_R"))
-
-        if not has_ctrl and not has_alt and not has_shift and not has_win:
-            # 修飾キーなし
-            if event.keysym in self._EDIT_PASSTHROUGH_KEYS:
-                # カーソル移動・削除は通常のテキスト編集として処理
-                self._dp_last = (None, 0.0)
-                return
-            if event.char and event.char.isprintable():
-                # 英数字・記号などは直接入力としてそのまま入力させる
-                self._dp_last = (None, 0.0)
-                return
-            # F1〜F12・方向キー・Enter等はダブルプレス候補
-            import time
-            key = event.keysym.lower()
-            _alias = {
-                "return": "enter", "prior": "page_up", "next": "page_down",
-                "up": "up", "down": "down", "space": "space",
-            }
-            key = _alias.get(key, key)
-            now = time.time()
-            last_key, last_time = getattr(self, "_dp_last", (None, 0.0))
-            if last_key == key and (now - last_time) <= 1.0:
-                self._hk_var.set(f"{key}+{key}")
-                self._dp_last = (None, 0.0)
-            else:
-                self._hk_var.set(f"（{key} をもう一度押してください）")
-                self._dp_last = (key, now)
-            return "break"
-
-        # keysym を正規化
-        key = event.keysym.lower()
-        _alias = {
-            "return": "enter", "prior": "page_up", "next": "page_down",
-            "delete": "delete", "insert": "insert", "home": "home",
-            "end": "end", "up": "up", "down": "down",
-            "left": "left", "right": "right",
-            "space": "space", "backspace": "backspace",
-        }
-        key = _alias.get(key, key)
-
-        # 数字キーは Shift 併用時に keysym が記号（例: '1'+Shift → 'exclam'）
-        # に変わってしまうため、物理キーコード（Win32 VK コードと一致し、
-        # digitキーは 0x30-0x39 で Shift の有無に関わらず不変）から
-        # 数字を判定し直す。日本語配列キーボードでも VK コードは同じ。
-        kc = getattr(event, "keycode", None)
-        if kc is not None and 48 <= kc <= 57:
-            key = chr(kc)
-
-        # 通常コンボ（自動入力）
-        self._dp_last = (None, 0.0)
-        mods = []
-        if has_ctrl:  mods.append("ctrl")
-        if has_alt:   mods.append("alt")
-        if has_shift: mods.append("shift")
-        if has_win:   mods.append("win")
-        self._hk_var.set("+".join(mods + [key]))
-        return "break"
-
-    def _on_entry_focusout(self, event):
-        """フォーカスが外れたら通常の外観に戻す。"""
-        self._hk_entry.config(bg=CARD)
-
-    def _clear_hotkey(self):
-        """✕ボタン: ホットキーをクリアして入力欄をリセット。"""
-        self._hk_var.set("")
-        self._hk_entry.focus_set()
+    def _focus_name(self):
+        """名前欄にカーソルを置き、全体を選択する（打てばそのまま置き換わる）。"""
+        try:
+            inner = self._name_entry._entry
+            inner.focus_force()
+            inner.select_range(0, "end")
+            inner.icursor("end")
+        except tk.TclError:
+            pass
 
     def _on_kind_change(self):
-        kind = self._kind_var.get()
-        if kind == "url":
-            self._path_label.config(text="URL")
+        if self._kind_var.get() == "url":
+            self._path_label.configure(text="URL")
             self._browse_btn.grid_remove()
         else:
-            self._path_label.config(text="パス")
+            self._path_label.configure(text="パス")
             self._browse_btn.grid()
 
     def _browse(self):
         if self._kind_var.get() == "dir":
-            p = filedialog.askdirectory(title="フォルダを選択")
+            p = filedialog.askdirectory(title="フォルダを選択", parent=self._dlg)
         else:
-            p = filedialog.askopenfilename(
-                title="ファイルを選択",
-                filetypes=[("すべてのファイル", "*.*")])
+            p = filedialog.askopenfilename(title="ファイルを選択", parent=self._dlg,
+                                           filetypes=[("すべてのファイル", "*.*")])
         if p:
             self._path_var.set(p)
             self._name_var.set(os.path.basename(p) or p)
 
-    def _ok(self, dlg):
+    def _input_error(self, name, path, kind):
+        """入力の誤りがあれば、その説明を返す（無ければ None）。"""
+        if not name:
+            return "名前を入力してください。"
+        if not path:
+            return "URLを入力してください。" if kind == "url" else "パスを入力してください。"
+        if kind == "url" and not path.startswith(("http://", "https://", "ftp://")):
+            return "URLは http:// または https:// で始まる必要があります。"
+        return None
+
+    def _ok(self):
+        dlg = self._dlg
         name = self._name_var.get().strip()
         path = self._path_var.get().strip()
         kind = self._kind_var.get()
-        hk   = self._hk_var.get().strip()
-        # ダブルプレス待機中テキスト（「（xxx をもう一度押してください）」）は無効扱い
-        if hk.startswith("（") and hk.endswith("）"):
-            hk = ""
-        hk = _normalize_hotkey_text(hk)
-        if hk and not _validate_hotkey_text(hk):
-            messagebox.showwarning(
-                "ホットキー形式エラー",
-                f"「{hk}」は認識できないホットキー形式です。\n"
-                "例: ctrl+shift+1 ／ alt+f5 ／ f1+f1（ダブルプレス）\n"
-                "使用できるキー: a〜z, 0〜9, F1〜F12, space, enter, tab, escape,\n"
-                "backspace, delete, insert, home, end, page_up, page_down,\n"
-                "up, down, left, right, numpad0〜9\n"
-                "修飾キー: ctrl, alt, shift, win",
-                parent=dlg)
+        hk = self._hk.get_hotkey()
+        if _hotkey_format_error(hk, dlg):
             return
-        if not name:
-            messagebox.showwarning("入力エラー", "名前を入力してください。", parent=dlg)
+        err = self._input_error(name, path, kind)
+        if err:
+            messagebox.showwarning("入力エラー", err, parent=dlg)
             return
-        if not path:
-            label = "URLを入力してください。" if kind == "url" else "パスを入力してください。"
-            messagebox.showwarning("入力エラー", label, parent=dlg)
+        owner = self._conflict_checker(hk) if hk and self._conflict_checker else None
+        if owner:
+            _hotkey_conflict_warning(hk, owner, dlg)
             return
-        if kind == "url" and not path.startswith(("http://", "https://", "ftp://")):
-            messagebox.showwarning("入力エラー",
-                "URLは http:// または https:// で始まる必要があります。", parent=dlg)
-            return
-        if hk and self._conflict_checker is not None:
-            owner = self._conflict_checker(hk)
-            if owner:
-                messagebox.showwarning(
-                    "ホットキーが重複しています",
-                    f"ホットキー「{hk}」は既に「{owner}」に設定されています。\n"
-                    "1つのホットキーは1つの項目にのみ設定できます。\n"
-                    "別のキーを選択するか、先に競合する項目のホットキーを"
-                    "解除してください。",
-                    parent=dlg)
-                return
         self.result = {"name": name, "path": path, "kind": kind, "hotkey": hk}
         dlg.destroy()
 
     def show(self):
-        self._dlg.protocol("WM_DELETE_WINDOW", self._on_dialog_close)
-        self._dlg.wait_window()
+        self._dlg.protocol("WM_DELETE_WINDOW", self._dlg.destroy)
+        _show_dialog(self._dlg, self._parent, focus=self._focus_name)
         return self.result
-
-    def _on_dialog_close(self):
-        self._dlg.destroy()
 
 
 # ─── 再起動（自分自身をもう一度立ち上げ直す） ─────────────────────
@@ -3945,32 +3692,34 @@ def _relaunch_self() -> None:
 
 
 # ─── エントリポイント ──────────────────────────────────────────
+if DND_AVAILABLE:
+    class _AppRoot(ctk.CTk, TkinterDnD.DnDWrapper):
+        """customtkinter のウィンドウに、ドラッグ＆ドロップ（tkdnd）を足したもの。"""
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            self.TkdndVersion = TkinterDnD._require(self)
+else:
+    _AppRoot = ctk.CTk
+
+
 if __name__ == "__main__":
     # ─── 多重起動防止（Windows 名前付きミューテックス） ──────────────
     _mutex = None
     if sys.platform == "win32":
-        import ctypes
         _MUTEX_NAME = f"Local\\{APP_NAME}App_SingleInstance"
         _mutex = ctypes.windll.kernel32.CreateMutexW(None, False, _MUTEX_NAME)
-        _last_err = ctypes.windll.kernel32.GetLastError()
-        if _last_err == 183:  # ERROR_ALREADY_EXISTS
-            # 既存プロセスのウィンドウを前面に出す
-            import ctypes.wintypes
-            HWND_BROADCAST = 0xFFFF
-            WM_USER_SHOW   = 0x8000 + 1  # カスタムメッセージ
-            # FindWindow でウィンドウを探してフォアグラウンドに
-            hwnd = ctypes.windll.user32.FindWindowW(None, TITLE)
-            if hwnd:
-                # 最小化されていれば元に戻す
-                SW_RESTORE = 9
-                ctypes.windll.user32.ShowWindow(hwnd, SW_RESTORE)
-                ctypes.windll.user32.SetForegroundWindow(hwnd)
+        if ctypes.windll.kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
+            # 起動中のプロセスに「画面を出して」と頼む（トレイ格納中でも出せる）。
+            # 頼めないときだけ、タイトルでウィンドウを探して前面に出す。
+            if not _request_existing_show():
+                hwnd = ctypes.windll.user32.FindWindowW(None, TITLE)
+                if hwnd:
+                    ctypes.windll.user32.ShowWindow(hwnd, 9)   # SW_RESTORE
+                    ctypes.windll.user32.SetForegroundWindow(hwnd)
             sys.exit(0)
 
-    if DND_AVAILABLE:
-        root = TkinterDnD.Tk()
-    else:
-        root = tk.Tk()
+    ctk.set_default_color_theme("blue")
+    root = _AppRoot()
     _minimized = "--minimized" in sys.argv
     app = LauncherApp(root, minimized=_minimized)
     root.mainloop()

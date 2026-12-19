@@ -1,5 +1,23 @@
 """
-Watch  v4.14.1  2026/12/13_11:18:26
+Watch  v5.0.1  2026/12/19_20:20:56
+  - 時報・アラームの一覧（中身と見出し）とログ欄の文字を大きくした。
+    一覧 11pt→13pt（見出し 10pt→12pt、行の高さ 26→34）、ログ 9pt→11pt。
+
+v5.0.0
+  - GUI をおしゃれにした（customtkinter・MotionX 方式）。ダーク／ライトはWindowsの設定に合わせる。
+    ・上部の標準ボタン5点セットを CTkButton にした（⏻完全終了は赤、登録済みは緑）。
+    ・「現在日時」と「ストップウォッチ」を角丸のカードにして横に並べた。
+    ・アラームと時報をタブで分けた（最後に開いたタブを次回も開く）。
+    ・アラーム／時報の一覧を見出し付きの表にした。アラームは「通知予定」の時刻、
+      時報は「次の通知（今日／明日）」も出す。Delete キー・ダブルクリックで外せる。
+      外したあとは次の行を選ぶ。
+    ・ログ欄を黒地にし、追加は緑、通知は黄色の文字で出す。
+    ・設定・スタートアップ登録のダイアログを CTkToplevel にした。
+    ・通知ポップアップ（トースト）の見た目を新しいデザインに合わせた。
+  - 起動時・タブ切り替え時・トレイからの復帰時に、入力欄へフォーカスを当てて
+    すぐ打てるようにした。
+
+v4.14.1
   - Launcher のホットキー等でもう一度起動されたとき、タスクバー監視用の非表示
     ウィンドウ（"Watch_TaskbarWatcher_{pid}"）を本体と取り違えて、白い大きな
     窓が出てしまう不具合を直した。起動中のプロセスへ「画面を出して」の合図を
@@ -41,7 +59,7 @@ import json
 import re
 
 # ─── バージョン ─────────────────────────────────────────────
-APP_VERSION = "4.14.1"
+APP_VERSION = "5.0.1"
 
 # ─── AppUserModelID をウィンドウ生成より前にセット ────────────
 # （Tk() 呼び出し前に実行しないとタスクバーに ico が反映されない）
@@ -315,6 +333,15 @@ _PIL_ImageDraw = ensure_installed("PIL.ImageDraw", "Pillow")
 # ─── "TaskbarCreated" 監視（タスクバー再生成時のアイコン再適用）に必要 ──
 _win32api = ensure_installed("win32api", "pywin32")
 
+# ─── おしゃれ GUI（MotionX 方式）の土台 ──
+ctk = ensure_installed("customtkinter", timeout=120)
+if ctk is None:
+    ctypes.windll.user32.MessageBoxW(
+        0, "customtkinter をインストールできませんでした。\n"
+           "インターネット接続を確認して、もう一度起動してください。",
+        _SCRIPT_NAME, 0x10)
+    sys.exit(1)
+
 
 def _build_tray_image():
     """タスクトレイに表示するアイコン画像を作成する。
@@ -577,89 +604,99 @@ class StartupManager:
             return False, str(e)
 
 
-class HistoryCombo(tk.Frame):
-    """入力履歴を、ゴミ箱アイコン付きの自前ドロップダウンから選択・削除できる
-    Entry ラッパー。
+# =========================================================
+# デザイン（MotionX 方式・customtkinter）の色。(ライト, ダーク) の組で持つ
+# =========================================================
+UI_FONT = "Meiryo"
+GREEN, GREEN_HOVER = "#2e7d32", "#256428"
+RED, RED_HOVER = "#b23b3b", "#8e2e2e"
+GRAY, GRAY_HOVER = "gray40", "gray30"
+TEXT = ("gray10", "#eceff2")
+MUTED = ("gray45", "gray65")
+CLOCK_COL = ("#b7791f", "#facc15")       # 旧デザインの黄色い時計を引き継ぐ
+STOPWATCH_COL = ("#1f6aa5", "#7cc4ff")
+SURFACE = ("#ffffff", "#2b2b2b")
+POPUP_BORDER = ("gray70", "gray35")
+ROW_HOVER = ("gray88", "gray25")
+DELETE_RED = ("#c62828", "#ff6b6b")
+TOAST_ACCENT = "#1f6aa5"
+LOG_BG, LOG_FG = "#161616", "#d4d4d4"
+LOG_GREEN, LOG_YELLOW = "#8fd694", "#ffd166"
+LOG_MAX_ENTRIES = 200
+TOAST_AUTO_CLOSE_MS = 60000
+TREE_ROWS = 4                             # 一覧の行数（アラーム・時報で共通）
+TAB_ALARM = "⏰ アラーム"
+TAB_TIME_NOTIFY = "🔔 時報"
 
-    file_folder_search_copy.pyw のキーワード履歴ドロップダウン（v3.20〜）と
-    同じ実装パターンを採用している：
-      ・枠なし Toplevel ＋ 自前の Label 行でドロップダウンを描画する
-        （ttk.Combobox 標準のポップダウンでは行ごとにアイコンを表示できないため）。
-      ・右クリックには頼らず、各行の右端に常時表示される「🗑」アイコンの
-        左クリックで、その場で1件だけ削除できる。
-      ・削除後はポップアップを閉じて同じ位置に開き直すことで、
-        キャンバスのスクロール範囲などを毎回きれいに作り直す（再描画の不整合を防ぐ）。
-      ・履歴一覧は常にスクロールバー付きで表示する（件数に関わらず）。
-    """
 
-    def __init__(self, master, textvariable, get_history, on_change_history,
-                 font=("Courier New", 11)):
-        super().__init__(
-            master,
-            bg="#16213e",
-            highlightthickness=1,
-            highlightbackground="#334155",
-            highlightcolor="#3b82f6",
-        )
-        self.textvariable = textvariable
-        self.get_history = get_history            # () -> list[str]（現在の履歴を返す）
-        self.on_change_history = on_change_history  # (new_history_list) -> None（保存処理）
-        self.font = font
-        self._popup = None
-        self._outside_bound = False
-        # v4.8.9: ドロップダウンを開いたまま本体ウィンドウを移動（別
-        # モニターへドラッグ等）すると、ドロップダウンが開いた時点の画面
-        # 座標に固定表示されているため、その場に取り残されてしまう。
-        # 本体ウィンドウの位置が変化したら開いているドロップダウンを
-        # 閉じるようにする（詳細は _on_toplevel_configure 参照）。
-        self._popup_open_win_pos = None
-        self.winfo_toplevel().bind("<Configure>", self._on_toplevel_configure, add="+")
-        # v4.8.11: ドロップダウンを開いたまま本体ウィンドウを最小化したり
-        # タスクトレイに格納したりすると、ドロップダウン（本体とは別の
-        # 枠なし Toplevel）だけが画面上に取り残されてしまう不具合が
-        # あった。最小化・トレイ格納（withdraw）のどちらでも本体ウィン
-        # ドウには <Unmap> イベントが発生するため、これを監視して開いて
-        # いるドロップダウンを閉じるようにする（詳細は
-        # _on_toplevel_unmap 参照）。
-        self.winfo_toplevel().bind("<Unmap>", self._on_toplevel_unmap, add="+")
+def pick(color):
+    """(ライト, ダーク) の組から、今の表示モードの色を1つ選ぶ（tk の部品用）。"""
+    if isinstance(color, (tuple, list)):
+        return color[1] if ctk.get_appearance_mode() == "Dark" else color[0]
+    return color
 
-        self.entry = tk.Entry(
-            self,
-            textvariable=textvariable,
-            font=font,
-            fg="#e2e8f0",
-            bg="#16213e",
-            insertbackground="#e2e8f0",
-            relief="flat",
-            bd=0,
-            highlightthickness=0,
-        )
-        self.entry.pack(side="left", fill="both", expand=True, padx=(6, 0), ipady=6)
-        self.entry.bind("<Down>", lambda e: self._show_menu())
-        self.entry.bind("<FocusIn>", lambda e: self._set_border("#3b82f6"))
-        self.entry.bind("<FocusOut>", lambda e: self._set_border("#334155"))
 
-        self.toggle_btn = tk.Button(
-            self,
-            text="▼",
-            font=("Helvetica", 8),
-            bg="#16213e",
-            fg="#94a3b8",
-            activebackground="#1e293b",
-            activeforeground="#e2e8f0",
-            relief="flat",
-            bd=0,
-            cursor="hand2",
-            padx=8,
-            command=self._show_menu,
-        )
-        self.toggle_btn.pack(side="right", fill="y")
+def ui_font(size=13, bold=False):
+    return ctk.CTkFont(family=UI_FONT, size=size, weight="bold" if bold else "normal")
 
-    def _set_border(self, color):
+
+def ui_scale(widget):
+    """画面の拡大率（150% なら 1.5）を返す。"""
+    try:
+        return float(ctk.ScalingTracker.get_window_scaling(widget))
+    except Exception:
+        return 1.0
+
+
+def apply_dialog_icon(win):
+    """サブGUI（CTkToplevel）にツールのアイコンを当てる。CTkToplevel は 200ms 後に
+    既定のアイコンを付けるため、それより後にも当て直す。"""
+    if not os.path.exists(ICO_PATH):
+        return
+
+    def _set():
         try:
-            self.configure(highlightbackground=color)
+            if win.winfo_exists():
+                win.iconbitmap(ICO_PATH)
         except Exception:
             pass
+    for _delay in (0, 250, 600):
+        win.after(_delay, _set)
+
+
+class HistoryCombo(ctk.CTkFrame):
+    """入力履歴を、ゴミ箱アイコン付きの自前ドロップダウンから選択・削除できる入力欄。
+
+    ・枠なし Toplevel ＋ 自前の Label 行でドロップダウンを描画する
+      （行ごとに 🗑 を出すため。標準のコンボボックスではできない）。
+    ・各行の右端の「🗑」を左クリックすると、その場で1件だけ削除できる。
+    ・本体ウィンドウを動かした／最小化・トレイ格納したら、ドロップダウンを閉じる
+      （D:\\TOOLS\\CLAUDE.md「ドロップダウン／履歴メニューのマルチモニター対応」）。
+    """
+
+    def __init__(self, master, textvariable, get_history, on_change_history, placeholder=""):
+        super().__init__(master, fg_color="transparent")
+        self.textvariable = textvariable
+        self.get_history = get_history              # () -> list[str]
+        self.on_change_history = on_change_history  # (new_history_list) -> None
+        self._popup = None
+        self._outside_bound = False
+        self._popup_open_win_pos = None
+        self._list_window = None
+        self._row_font = (UI_FONT, 11)
+
+        top = self.winfo_toplevel()
+        top.bind("<Configure>", self._on_toplevel_configure, add="+")
+        top.bind("<Unmap>", self._on_toplevel_unmap, add="+")
+
+        self.entry = ctk.CTkEntry(self, textvariable=textvariable, height=36,
+                                  font=ui_font(15), placeholder_text=placeholder)
+        self.entry.pack(side="left", fill="x", expand=True)
+        self.entry.bind("<Down>", lambda e: self._show_menu())
+        self.toggle_btn = ctk.CTkButton(self, text="▼", width=36, height=36,
+                                        fg_color=GRAY, hover_color=GRAY_HOVER,
+                                        command=self._show_menu)
+        self.toggle_btn.pack(side="left", padx=(4, 0))
 
     def bind_return(self, callback):
         self.entry.bind("<Return>", callback)
@@ -667,64 +704,81 @@ class HistoryCombo(tk.Frame):
     def bind_keyrelease(self, callback):
         self.entry.bind("<KeyRelease>", callback)
 
+    def focus_input(self):
+        """入力欄にカーソルを置き、中身を全選択する（打てばそのまま置き換わる）。"""
+        try:
+            inner = self.entry._entry
+            inner.focus_force()
+            inner.select_range(0, "end")
+            inner.icursor("end")
+        except tk.TclError:
+            pass
+
     def set_values(self, _values=None):
-        """ttk.Combobox 互換のダミーメソッド。履歴は get_history() から
-        都度取得するため保持はしない。ドロップダウンが開いていれば、
-        最新の内容で同じ位置に開き直す。"""
+        """履歴が変わったとき、ドロップダウンが開いていれば最新の内容で開き直す。"""
         if self._popup is not None:
             self._close_popup()
             self.after(10, self._show_menu)
 
     # ── ドロップダウン本体 ──
     def _close_popup(self):
-        popup = self._popup
+        popup, self._popup = self._popup, None
         if popup is not None:
             try:
                 popup.destroy()
             except Exception:
                 pass
-            self._popup = None
         if self._outside_bound:
             try:
-                self.unbind_all("<Button-1>")
+                tk.Misc.unbind_all(self, "<Button-1>")
             except Exception:
                 pass
             self._outside_bound = False
         self._popup_open_win_pos = None
 
     def _on_toplevel_configure(self, event):
-        """本体ウィンドウの位置・サイズが変化した時（v4.8.9）。
-
-        ドロップダウンを開いた時点の本体ウィンドウの左上座標と比較し、
-        変化していれば（＝移動した）開いているドロップダウンを閉じる。
-        リサイズのみ（座標は変わらない）の場合は閉じない。
-        """
+        """本体ウィンドウが動いたら（リサイズだけなら閉じない）ドロップダウンを閉じる。"""
         if self._popup_open_win_pos is None:
             return
         top = self.winfo_toplevel()
         if event.widget is not top:
             return
-        pos = (top.winfo_x(), top.winfo_y())
-        if pos != self._popup_open_win_pos:
+        if (top.winfo_x(), top.winfo_y()) != self._popup_open_win_pos:
             self._close_popup()
 
     def _on_toplevel_unmap(self, event):
-        """本体ウィンドウが最小化／トレイ格納（withdraw）された時（v4.8.11）。
+        """本体ウィンドウが最小化／トレイ格納されたら、ドロップダウンを閉じる。"""
+        if event.widget is self.winfo_toplevel():
+            self._close_popup()
 
-        ドロップダウンは本体ウィンドウとは別の枠なし Toplevel
-        （overrideredirect）として画面座標に固定表示しているため、本体
-        ウィンドウが最小化・withdraw で画面から消えても連動して消えず、
-        その場に取り残されて表示され続けてしまう。<Unmap> はそのどちらの
-        操作でも本体ウィンドウに発生するため、これを検知して開いている
-        ドロップダウンを閉じる。
-        """
-        top = self.winfo_toplevel()
-        if event.widget is not top:
-            return
-        self._close_popup()
+    def _make_row(self, parent, text, fg, on_pick, on_delete=None, bold=False):
+        bg, hover = pick(SURFACE), pick(ROW_HOVER)
+        row = tk.Frame(parent, bg=bg)
+        row.pack(fill="x")
+        font = (UI_FONT, self._row_font[1], "bold" if bold else "normal")
+        lbl = tk.Label(row, text=text, bg=bg, fg=fg, anchor="w", font=font,
+                       padx=10, pady=4, cursor="hand2")
+        lbl.pack(side="left", fill="x", expand=True)
+        widgets = [row, lbl]
+        if on_delete is not None:
+            del_lbl = tk.Label(row, text="🗑", bg=bg, fg=pick(MUTED), font=self._row_font,
+                               padx=10, pady=4, cursor="hand2")
+            del_lbl.pack(side="right")
+            widgets.append(del_lbl)
+            del_lbl.bind("<Button-1>", lambda _e: on_delete())
+            del_lbl.bind("<Enter>", lambda _e: del_lbl.configure(fg=pick(DELETE_RED)), add="+")
+            del_lbl.bind("<Leave>", lambda _e: del_lbl.configure(fg=pick(MUTED)), add="+")
+
+        def _paint(color):
+            for w in widgets:
+                w.configure(bg=color)
+        for w in widgets:
+            w.bind("<Enter>", lambda _e: _paint(hover), add="+")
+            w.bind("<Leave>", lambda _e: _paint(bg), add="+")
+        lbl.bind("<Button-1>", lambda _e: (self._close_popup(), on_pick()))
 
     def _show_menu(self):
-        self._close_popup()  # 既存のドロップダウンがあれば閉じてから作り直す
+        self._close_popup()  # 開いていれば閉じてから作り直す
         history = list(self.get_history())
         if not history:
             return
@@ -735,121 +789,69 @@ class HistoryCombo(tk.Frame):
         self._popup_open_win_pos = (root_win.winfo_x(), root_win.winfo_y())
         top.overrideredirect(True)
         top.attributes("-topmost", True)
-        top.configure(bg="#334155")
+        top.configure(bg=pick(POPUP_BORDER), padx=1, pady=1)
 
-        canvas = tk.Canvas(top, bg="#16213e", highlightthickness=0, bd=0)
-        vsb = tk.Scrollbar(top, orient="vertical", command=canvas.yview)
+        canvas = tk.Canvas(top, bg=pick(SURFACE), highlightthickness=0, bd=0)
+        vsb = ctk.CTkScrollbar(top, command=canvas.yview)
         canvas.configure(yscrollcommand=vsb.set)
-        list_frame = tk.Frame(canvas, bg="#16213e")
-        canvas.create_window((0, 0), window=list_frame, anchor="nw")
-
-        def _row(text, fg, on_pick, on_delete=None, bold=False):
-            r = tk.Frame(list_frame, bg="#16213e")
-            r.pack(fill="x")
-            lbl = tk.Label(
-                r, text=text, bg="#16213e", fg=fg, anchor="w",
-                font=(self.font[0], self.font[1], "bold" if bold else "normal"),
-                padx=10, pady=5, cursor="hand2",
-            )
-            lbl.pack(side="left", fill="x", expand=True)
-            del_lbl = None
-            if on_delete is not None:
-                del_lbl = tk.Label(
-                    r, text="🗑", bg="#16213e", fg="#94a3b8",
-                    font=self.font, padx=10, pady=5, cursor="hand2",
-                )
-                del_lbl.pack(side="right")
-
-            def _enter(_e):
-                r.configure(bg="#1e293b")
-                lbl.configure(bg="#1e293b")
-                if del_lbl is not None:
-                    del_lbl.configure(bg="#1e293b", fg="#e2e8f0")
-
-            def _leave(_e):
-                r.configure(bg="#16213e")
-                lbl.configure(bg="#16213e")
-                if del_lbl is not None:
-                    del_lbl.configure(bg="#16213e", fg="#94a3b8")
-
-            for w in (r, lbl):
-                w.bind("<Enter>", _enter)
-                w.bind("<Leave>", _leave)
-            lbl.bind("<Button-1>", lambda _e: (self._close_popup(), on_pick()))
-            if del_lbl is not None:
-                del_lbl.bind("<Enter>", lambda _e: del_lbl.configure(fg="#ef4444"))
-                del_lbl.bind("<Leave>", lambda _e: del_lbl.configure(fg="#94a3b8"))
-                del_lbl.bind("<Button-1>", lambda _e: on_delete())
+        list_frame = tk.Frame(canvas, bg=pick(SURFACE))
+        self._list_window = canvas.create_window((0, 0), window=list_frame, anchor="nw")
 
         for value in history:
-            _row(
-                value, "#e2e8f0", lambda v=value: self._pick(v),
-                on_delete=lambda v=value: self._delete_item(v),
-            )
-        tk.Frame(list_frame, bg="#334155", height=1).pack(fill="x", pady=2)
-        _row("🗑 履歴をすべて削除", "#f87171", self._clear_all, bold=True)
+            self._make_row(list_frame, value, pick(TEXT), lambda v=value: self._pick(v),
+                           on_delete=lambda v=value: self._delete_item(v))
+        tk.Frame(list_frame, bg=pick(POPUP_BORDER), height=1).pack(fill="x", pady=2)
+        self._make_row(list_frame, "🗑 履歴をすべて削除", pick(DELETE_RED), self._clear_all, bold=True)
 
-        # ── 配置・サイズ計算 ──
-        # 行を作った後に一度 update_idletasks() してから実測サイズを取ることで、
-        # サイズ未確定のまま Toplevel を配置してしまう不具合を防ぐ。
+        self._place_popup(top, canvas, vsb, list_frame)
+        self._bind_popup_close(top, canvas, list_frame)
+
+    def _place_popup(self, top, canvas, vsb, list_frame):
+        """入力欄の真下に、本体のあるモニターからはみ出さないように置く。"""
         x = self.winfo_rootx()
-        y = self.winfo_rooty() + self.winfo_height()
+        y = self.winfo_rooty() + self.winfo_height() + 2
         top.update_idletasks()
-        req_w = max(list_frame.winfo_reqwidth(), self.winfo_width())
+        sb_w = vsb.winfo_reqwidth() or 16
+        req_w = max(list_frame.winfo_reqwidth(), self.winfo_width() - sb_w)
         req_h = list_frame.winfo_reqheight()
         mon_left, _mon_top, mon_right, mon_bottom = _current_monitor_rect(self)
-        # タスクバー等と被らないよう下側に余裕を持たせる
-        avail_h = max(mon_bottom - y - 60, 120)
-        show_h = min(req_h, avail_h)
-
-        # スクロールバーは常時表示する（表示件数に関わらず、幅にその分を
-        # 確保しておかないと、多い時にスクロールバーが実質見えず操作できない）。
-        sb_w = vsb.winfo_reqwidth() or 16
-        total_w = req_w + sb_w
+        show_h = min(req_h, max(mon_bottom - y - 60, 120))  # タスクバーと重ならないよう余裕を持つ
+        total_w = req_w + sb_w + 2
         if x + total_w > mon_right:
             x = max(mon_right - total_w - 10, mon_left)
 
         canvas.configure(width=req_w, height=show_h)
+        canvas.itemconfigure(self._list_window, width=req_w)  # 行を幅いっぱいに広げ、🗑 を右端に寄せる
         canvas.pack(side="left", fill="y")
         vsb.pack(side="right", fill="y")
+        list_frame.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.configure(scrollregion=canvas.bbox("all"))
+        top.geometry(f"{total_w}x{show_h + 2}+{x}+{y}")
 
+    def _bind_popup_close(self, top, canvas, list_frame):
+        """ホイールでスクロール、外側クリック／Esc で閉じる。"""
         def _on_wheel(event):
             canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
-
         canvas.bind("<MouseWheel>", _on_wheel)
         list_frame.bind("<MouseWheel>", _on_wheel)
-
-        # scrollregion は行を作った時点の <Configure> では未設定のままになるため、
-        # ここで明示的に一度設定しておく（以降は <Configure> で追従させる）。
-        list_frame.bind(
-            "<Configure>",
-            lambda _e: canvas.configure(scrollregion=canvas.bbox("all")),
-        )
-        canvas.configure(scrollregion=canvas.bbox("all"))
-        top.geometry(f"{total_w}x{show_h}+{x}+{y}")
-
-        # ── 外側クリック／Escで閉じる ──
         top.bind("<Escape>", lambda _e: self._close_popup())
 
         def _outside_click(event):
-            w = event.widget
-            top_name = str(top)
-            wname = str(w)
+            top_name, wname = str(top), str(event.widget)
             if wname == top_name or wname.startswith(top_name + "."):
-                return  # ドロップダウン自身（またはその子孫）のクリックは無視
+                return  # ドロップダウン自身のクリックは無視
             self._close_popup()
 
         self._outside_bound = True
-        self.bind_all("<Button-1>", _outside_click, add="+")
+        tk.Misc.bind_all(self, "<Button-1>", _outside_click, add="+")  # CTkFrame は bind_all を禁止しているため
         top.focus_set()
 
     def _pick(self, value):
         self.textvariable.set(value)
-        self.entry.focus_set()
+        self.focus_input()
 
     def _delete_item(self, value):
-        """履歴から1件だけ削除する。確認なしでその場から削除し、
-        ドロップダウンを同じ位置に開き直す。"""
+        """履歴から1件だけ削除し、ドロップダウンを同じ位置に開き直す。"""
         history = list(self.get_history())
         if value in history:
             history.remove(value)
@@ -861,12 +863,42 @@ class HistoryCombo(tk.Frame):
         history = list(self.get_history())
         if not history:
             return
-        if not messagebox.askyesno(
-            "履歴の削除",
-            f"入力履歴 {len(history)} 件をすべて削除しますか？",
-        ):
+        if not messagebox.askyesno("履歴の削除", f"入力履歴 {len(history)} 件をすべて削除しますか？",
+                                   parent=self.winfo_toplevel()):
             return
         self.on_change_history([])
+
+
+def _sync_tree(tree, rows):
+    """Treeview の中身を rows に合わせる。件数が同じなら値だけ書き換える
+    （毎回作り直すと、選択状態やスクロール位置が消えてしまうため）。"""
+    items = tree.get_children()
+    if len(items) != len(rows):
+        sel = [tree.index(i) for i in tree.selection()]
+        tree.delete(*items)
+        for row in rows:
+            tree.insert("", "end", values=row)
+        new_items = tree.get_children()
+        keep = [new_items[i] for i in sel if i < len(new_items)]
+        if keep:
+            tree.selection_set(keep)
+        return
+    for iid, row in zip(items, rows):
+        if tuple(tree.item(iid, "values")) != tuple(str(v) for v in row):
+            tree.item(iid, values=row)
+
+
+def _select_tree_index(tree, idx):
+    """外したアイテムの次（無ければ新しい最後）を選び、見える位置へスクロールしてフォーカスする
+    （D:\\TOOLS\\CLAUDE.md「リストから外したあとは、次のアイテムを選択状態にする」）。"""
+    items = tree.get_children()
+    if not items:
+        return
+    iid = items[min(idx, len(items) - 1)]
+    tree.selection_set(iid)
+    tree.focus(iid)
+    tree.see(iid)
+    tree.focus_set()
 
 
 class Stopwatch:
@@ -874,35 +906,32 @@ class Stopwatch:
         self.root = root
         self.root.title(APP_TITLE)
         self.root.resizable(False, False)
-        self.root.configure(bg="#1a1a2e")
         self.settings = load_settings()
 
         self.running = False
         self.start_time = 0
         self.elapsed = 0
-        # [{'seconds': float, 'label': str, 'target_perf': float}, ...]
-        # target_perf は「追加」ボタンを押した時点（time.perf_counter()）に
-        # seconds を足した、実際に通知すべき絶対時刻。ストップウォッチの
-        # 経過時間（開始・停止・リセット）とは独立して動作する。
-        # 通知済みのアラームはリストから取り除かれる（記録はログ欄に残る）ため、
-        # fired フラグは持たない。
+        # [{'seconds': float, 'label': str, 'target_perf': float, 'at_text': str}, ...]
+        # target_perf は「追加」を押した時点（time.perf_counter()）に seconds を足した、
+        # 実際に通知すべき絶対時刻。ストップウォッチの開始・停止・リセットとは独立して動く。
+        # 通知済みのアラームはリストから取り除く（記録はログ欄に残る）。
         self.alarms = []
         self.alarm_history = load_alarm_history()  # 過去に入力した値（新しい順）
         # [{'hour':int,'minute':int,'label':str,'fired':bool}, ...]
-        # 目覚まし時計のように、アプリを完全終了して再起動しても設定が
-        # 残るよう、内容そのものをファイルから読み込む（履歴とは別管理）。
+        # 目覚まし時計のように、完全終了して再起動しても設定が残るようファイルから読む。
         self.time_notifications = load_time_notify_list()
         now0 = datetime.datetime.now()
         for t in self.time_notifications:
-            # 今日すでに過ぎている時刻は「済」表示にしておく（本日中は鳴らさない）。
-            # 日付が変わればこのフラグは自動的にリセットされ、翌日また通知される。
+            # 今日すでに過ぎている時刻は鳴らさない（日付が変われば自動でリセットされる）
             t["fired"] = (t["hour"], t["minute"]) < (now0.hour, now0.minute)
         self.time_notify_history = load_time_notify_history()
         self._last_check_date = now0.date()  # 日付が変わったら fired フラグをリセットするため
+        self._last_list_minute = None        # 時報一覧の「今日／明日」を1分ごとに更新するため
 
-        self.tray_icon = None  # pystray.Icon インスタンス（トレイ格納中のみ存在）
-        self._popup_windows = []  # 表示中の通知ポップアップ（トースト）一覧
+        self.tray_icon = None       # pystray.Icon（トレイ格納中のみ存在）
+        self._popup_windows = []    # 表示中の通知ポップアップ（トースト）
         self._quitting = False
+        self._alarm_count_text = None
         self.root.protocol("WM_DELETE_WINDOW", self.on_close_button)
 
         self._icon_watcher_hwnd = None
@@ -912,434 +941,239 @@ class Stopwatch:
             self.root.after(_delay, self._apply_icon)
         self._init_taskbar_watcher()
 
+        self._setup_tree_style()
         self._build_ui()
         self._refresh_time_notify_list()
+        self._refresh_alarm_list()
         self._update_startup_btn()
         self.root.after(2000, self._poll_startup_status)
         self._log(f"🚀 {APP_TITLE} を起動しました")
-        self.root.update_idletasks()
-        w = self.root.winfo_width()
-        h = self.root.winfo_height()
-        sw = self.root.winfo_screenwidth()
-        sh = self.root.winfo_screenheight()
-        self.root.geometry(f"+{(sw - w) // 2}+{(sh - h) // 2}")
-        # スタートアップ登録時に「タスクトレイに格納して起動する」が選択
-        # されていた場合（--minimized 起動）は、画面中央配置の直後に
-        # トレイへ格納する。pystray が使えない環境では通常どおり表示する
-        # （hide_to_tray() の警告ダイアログで起動直後に強制終了させない）。
+        self._center_on_screen()
+        # --minimized 起動（スタートアップの「トレイに格納して起動」）ならトレイへ。
+        # pystray が使えない環境では通常どおり表示する。
         if start_minimized and _pystray is not None:
             self.root.after(0, self.hide_to_tray)
         else:
-            # 🔁再起動で起動した新プロセスを含め、ウィンドウが他のウィンドウの
-            # 背後に隠れないよう一時的に最前面固定する（500ms後に解除）。
+            # 🔁再起動で起動した新プロセスを含め、背後に隠れないよう一時的に最前面固定する
             self.root.lift()
             self.root.attributes("-topmost", True)
             self.root.after(500, lambda: self.root.attributes("-topmost", False))
+            self._focus_current_input()
         # 起動時のストップウォッチ自動開始は行わない（手動で「開始」を押す）
         self._update_clock()
 
+    def _center_on_screen(self):
+        # CTk の geometry() は拡大率を掛けてしまうため、実ピクセルの wm_geometry() を使う
+        self.root.update_idletasks()
+        w, h = self.root.winfo_width(), self.root.winfo_height()
+        sw, sh = self.root.winfo_screenwidth(), self.root.winfo_screenheight()
+        self.root.wm_geometry(f"+{max((sw - w) // 2, 0)}+{max((sh - h) // 2, 0)}")
+
+    # ── 画面の組み立て ──
+    def _setup_tree_style(self):
+        dark = ctk.get_appearance_mode() == "Dark"
+        self._tree_bg = "#2b2b2b" if dark else "#ffffff"
+        fg = "#ffffff" if dark else "#1a1a1a"
+        head_bg = "#3a3a3a" if dark else "#e4e4e4"
+        style = ttk.Style(self.root)
+        style.theme_use("clam")
+        style.configure("MX.Treeview", background=self._tree_bg, fieldbackground=self._tree_bg,
+                        foreground=fg, rowheight=int(34 * ui_scale(self.root)),
+                        font=(UI_FONT, 13), borderwidth=0)
+        style.map("MX.Treeview", background=[("selected", "#1f6aa5")],
+                  foreground=[("selected", "#ffffff")])
+        style.configure("MX.Treeview.Heading", background=head_bg, foreground=fg,
+                        font=(UI_FONT, 12, "bold"), relief="flat", padding=(6, 4))
+        style.map("MX.Treeview.Heading", background=[("active", "#1f6aa5")])
+        style.layout("MX.Treeview", [("MX.Treeview.treearea", {"sticky": "nswe"})])
+
     def _build_ui(self):
-        # ── メインフレーム ──
-        # 13インチノートPCの画面でも余裕を持って収まるよう、余白・フォント
-        # サイズは控えめにしている（コンパクトさ優先のデザイン）。
-        main = tk.Frame(self.root, bg="#1a1a2e", padx=16, pady=14)
-        main.pack()
+        outer = ctk.CTkFrame(self.root, fg_color="transparent")
+        outer.pack(padx=14, pady=12, fill="both", expand=True)
+        self._build_top_bar(outer)
+        cards = ctk.CTkFrame(outer, fg_color="transparent")
+        cards.pack(fill="x", pady=(0, 8))
+        cards.grid_columnconfigure((0, 1), weight=1, uniform="card")
+        self._build_clock_card(cards)
+        self._build_stopwatch_card(cards)
+        self._build_tabs(outer)
+        self._build_log(outer)
 
-        # ── 上部バー（ファイルの場所を開くボタン） ──
-        top_bar = tk.Frame(main, bg="#1a1a2e")
-        top_bar.pack(fill="x", pady=(0, 8))
+    def _build_top_bar(self, parent):
+        """上部の標準ボタン5点セット（右寄せ。左から
+        🔁再起動 → ⚙設定 → ☆スタートアップ登録 → 📂このファイルの場所を開く → ⏻完全終了）"""
+        bar = ctk.CTkFrame(parent, fg_color="transparent")
+        bar.pack(fill="x", pady=(0, 10))
+        # pack(side="right") は右から積まれるため逆順で追加する
+        ctk.CTkButton(bar, text="⏻完全終了", width=90, command=self.confirm_quit,
+                      fg_color=RED, hover_color=RED_HOVER).pack(side="right")
+        ctk.CTkButton(bar, text="📂このファイルの場所を開く", width=180,
+                      command=self.open_file_location).pack(side="right", padx=6)
+        self.startup_btn = ctk.CTkButton(bar, text="", width=170, command=self._toggle_startup)
+        self.startup_btn.pack(side="right", padx=(6, 0))
+        ctk.CTkButton(bar, text="⚙設定", width=70,
+                      command=self.open_settings_dialog).pack(side="right", padx=(6, 0))
+        ctk.CTkButton(bar, text="🔁再起動", width=80,
+                      command=self.confirm_restart).pack(side="right", padx=(6, 0))
 
-        top_btn_container = tk.Frame(top_bar, bg="#1a1a2e")
-        top_btn_container.pack(side="right")
+    @staticmethod
+    def _card_title(card, text):
+        ctk.CTkLabel(card, text=text, font=ui_font(12, True), text_color=MUTED,
+                     anchor="w").pack(fill="x", padx=14, pady=(8, 0))
 
-        restart_btn = tk.Button(
-            top_btn_container,
-            text="🔁再起動",
-            font=("Helvetica", 9),
-            bg="#334155",
-            fg="#e2e8f0",
-            activebackground="#1e293b",
-            activeforeground="#ffffff",
-            bd=0,
-            relief="flat",
-            cursor="hand2",
-            padx=8,
-            pady=4,
-            command=self.confirm_restart,
-        )
-        restart_btn.pack(side="left", padx=(0, 8))
+    def _build_clock_card(self, parent):
+        card = ctk.CTkFrame(parent, corner_radius=12)
+        card.grid(row=0, column=0, sticky="nsew", padx=(0, 5))
+        self._card_title(card, "🕒 現在日時")
+        self.clock_label = ctk.CTkLabel(card, text="--:--:--", font=ui_font(32, True),
+                                        text_color=CLOCK_COL, height=46)
+        self.clock_label.pack(pady=(0, 0))
+        self.date_label = ctk.CTkLabel(card, text="", font=ui_font(13, True), text_color=CLOCK_COL)
+        self.date_label.pack(pady=(0, 12))
 
-        settings_btn = tk.Button(
-            top_btn_container,
-            text="⚙設定",
-            font=("Helvetica", 9),
-            bg="#334155",
-            fg="#e2e8f0",
-            activebackground="#1e293b",
-            activeforeground="#ffffff",
-            bd=0,
-            relief="flat",
-            cursor="hand2",
-            padx=8,
-            pady=4,
-            command=self.open_settings_dialog,
-        )
-        settings_btn.pack(side="left")
+    def _build_stopwatch_card(self, parent):
+        card = ctk.CTkFrame(parent, corner_radius=12)
+        card.grid(row=0, column=1, sticky="nsew", padx=(5, 0))
+        self._card_title(card, "⏱ ストップウォッチ")
+        self.time_label = ctk.CTkLabel(card, text="00:00.00", height=46, text_color=STOPWATCH_COL,
+                                       font=ctk.CTkFont(family="Consolas", size=32, weight="bold"))
+        self.time_label.pack()
+        row = ctk.CTkFrame(card, fg_color="transparent")
+        row.pack(pady=(0, 12))
+        self.start_btn = ctk.CTkButton(row, text="▶ 開始", width=110, height=34,
+                                       font=ui_font(14, True), fg_color=GREEN,
+                                       hover_color=GREEN_HOVER, command=self.start_stop)
+        self.start_btn.pack(side="left", padx=4)
+        ctk.CTkButton(row, text="↺ リセット", width=110, height=34, font=ui_font(14, True),
+                      fg_color=GRAY, hover_color=GRAY_HOVER,
+                      command=self.reset).pack(side="left", padx=4)
 
-        self.startup_btn = tk.Button(
-            top_btn_container,
-            text="☆ スタートアップに登録",
-            font=("Helvetica", 9),
-            bg="#334155",
-            fg="#e2e8f0",
-            activebackground="#1e293b",
-            activeforeground="#ffffff",
-            bd=0,
-            relief="flat",
-            cursor="hand2",
-            padx=8,
-            pady=4,
-            command=self._toggle_startup,
-        )
-        self.startup_btn.pack(side="left", padx=(8, 0))
+    def _build_tabs(self, parent):
+        self.tabview = ctk.CTkTabview(parent, height=10, command=self._on_tab_change)
+        self.tabview.pack(fill="x", pady=(0, 8))
+        self.tabview.add(TAB_ALARM)
+        self.tabview.add(TAB_TIME_NOTIFY)
+        self._build_alarm_tab(self.tabview.tab(TAB_ALARM))
+        self._build_time_notify_tab(self.tabview.tab(TAB_TIME_NOTIFY))
+        last = self.settings.get("last_tab")
+        if last in (TAB_ALARM, TAB_TIME_NOTIFY):
+            self.tabview.set(last)
 
-        open_loc_btn = tk.Button(
-            top_btn_container,
-            text="📂 このファイルの場所を開く",
-            font=("Helvetica", 9),
-            bg="#334155",
-            fg="#e2e8f0",
-            activebackground="#1e293b",
-            activeforeground="#ffffff",
-            bd=0,
-            relief="flat",
-            cursor="hand2",
-            padx=8,
-            pady=4,
-            command=self.open_file_location,
-        )
-        open_loc_btn.pack(side="left", padx=(8, 0))
+    def _on_tab_change(self):
+        self.settings["last_tab"] = self.tabview.get()
+        save_settings(self.settings)
+        self._focus_current_input()
 
-        quit_btn = tk.Button(
-            top_btn_container,
-            text="⏻完全終了",
-            font=("Helvetica", 9),
-            bg="#7f1d1d",
-            fg="#fecaca",
-            activebackground="#991b1b",
-            activeforeground="#ffffff",
-            bd=0,
-            relief="flat",
-            cursor="hand2",
-            padx=8,
-            pady=4,
-            command=self.confirm_quit,
-        )
-        quit_btn.pack(side="left", padx=(8, 0))
+    def _focus_current_input(self):
+        """表示中のタブの入力欄にフォーカスを当て、すぐ打てるようにする
+        （D:\\TOOLS\\CLAUDE.md「文字を入力させるときは、必ず入力欄にフォーカスを当てる」）。"""
+        def _focus():
+            try:
+                if self.root.state() in ("withdrawn", "iconic"):
+                    return
+                combo = (self.alarm_combo if self.tabview.get() == TAB_ALARM
+                         else self.time_notify_combo)
+                combo.focus_input()
+            except Exception:
+                pass
+        for _delay in (150, 400):
+            self.root.after(_delay, _focus)
 
-        # ── 現在日時表示（フレームで囲み、時刻＋日付を表示） ──
-        self.clock_var = tk.StringVar(value="--:--:--")
-        self.date_var = tk.StringVar(value="----/--/--(-)")
-        clock_frame = tk.LabelFrame(
-            main,
-            text=" 現在日時 ",
-            font=("Yu Gothic UI", 9, "bold"),
-            fg="#38bdf8",
-            bg="#0f3460",
-            bd=2,
-            relief="groove",
-            labelanchor="nw",
-        )
-        clock_frame.pack(fill="x", pady=(0, 10))
+    def _build_input_row(self, tab, hint, var, history_getter, on_change, on_add, on_remove, placeholder):
+        head = ctk.CTkFrame(tab, fg_color="transparent")
+        head.pack(fill="x", padx=4, pady=(0, 4))
+        count_label = ctk.CTkLabel(head, text="", font=ui_font(13, True))
+        count_label.pack(side="right")
+        ctk.CTkLabel(head, text=hint, font=ui_font(12), text_color=MUTED, anchor="w").pack(side="left")
+        row = ctk.CTkFrame(tab, fg_color="transparent")
+        row.pack(fill="x", padx=4, pady=(0, 6))
+        combo = HistoryCombo(row, textvariable=var, get_history=history_getter,
+                             on_change_history=on_change, placeholder=placeholder)
+        combo.pack(side="left", fill="x", expand=True, padx=(0, 6))
+        combo.bind_return(lambda e: on_add())
+        ctk.CTkButton(row, text="＋ 追加", width=90, height=36, font=ui_font(14, True),
+                      fg_color=GREEN, hover_color=GREEN_HOVER, command=on_add).pack(side="left")
+        ctk.CTkButton(row, text="－ 削除", width=90, height=36, font=ui_font(14, True),
+                      fg_color=GRAY, hover_color=GRAY_HOVER,
+                      command=on_remove).pack(side="left", padx=(6, 0))
+        return combo, count_label
 
-        clock_label = tk.Label(
-            clock_frame,
-            textvariable=self.clock_var,
-            font=("Yu Gothic UI", 20, "bold"),
-            fg="#facc15",
-            bg="#0f3460",
-            pady=2,
-        )
-        clock_label.pack()
+    def _make_tree(self, parent, columns, on_remove):
+        """columns: [(id, 見出し, 幅, 伸縮するか), ...]"""
+        frame = ctk.CTkFrame(parent, fg_color=self._tree_bg, corner_radius=8, height=10)
+        frame.pack(fill="x", padx=4)
+        tree = ttk.Treeview(frame, columns=[c[0] for c in columns], show="headings",
+                            style="MX.Treeview", selectmode="browse", height=TREE_ROWS)
+        scale = ui_scale(self.root)
+        for cid, head, width, stretch in columns:
+            tree.heading(cid, text=head, anchor="w")
+            tree.column(cid, width=int(width * scale), minwidth=40, stretch=stretch, anchor="w")
+        bar = ctk.CTkScrollbar(frame, command=tree.yview, height=10)  # 既定の高さ 200 で枠が伸びないように
+        tree.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y", padx=(0, 4), pady=6)
+        tree.pack(side="left", fill="x", expand=True, padx=(8, 0), pady=8)
+        tree.bind("<Double-Button-1>", lambda e: on_remove())
+        tree.bind("<Delete>", lambda e: on_remove())
+        return tree
 
-        date_label = tk.Label(
-            clock_frame,
-            textvariable=self.date_var,
-            font=("Yu Gothic UI", 11, "bold"),
-            fg="#facc15",
-            bg="#0f3460",
-        )
-        date_label.pack(pady=(0, 8))
-
-        # ── 時間表示（ストップウォッチ／フレームで囲み、サイズダウン） ──
-        self.time_var = tk.StringVar(value="00:00.00")
-        display_frame = tk.LabelFrame(
-            main,
-            text=" ストップウォッチ ",
-            font=("Yu Gothic UI", 9, "bold"),
-            fg="#38bdf8",
-            bg="#16213e",
-            bd=2,
-            relief="groove",
-            labelanchor="nw",
-        )
-        display_frame.pack(fill="x", pady=(0, 14))
-
-        time_label = tk.Label(
-            display_frame,
-            textvariable=self.time_var,
-            font=("Courier New", 22, "bold"),
-            fg="#e2e8f0",
-            bg="#16213e",
-            padx=14,
-            pady=2,
-        )
-        time_label.pack()
-
-        # ── ボタン行（ストップウォッチのフレーム内に配置） ──
-        # pady は、上の「現在日時」フレームと高さが揃うよう time_label の
-        # pady と合わせて調整済み（実測ベース）。
-        btn_frame = tk.Frame(display_frame, bg="#16213e")
-        btn_frame.pack(pady=(0, 3))
-
-        btn_cfg = dict(
-            font=("Helvetica", 11, "bold"),
-            width=9,
-            height=1,
-            bd=0,
-            relief="flat",
-            cursor="hand2",
-        )
-
-        self.start_btn = tk.Button(
-            btn_frame,
-            text="▶ 開始",
-            bg="#22c55e",
-            fg="#ffffff",
-            activebackground="#16a34a",
-            activeforeground="#ffffff",
-            command=self.start_stop,
-            **btn_cfg,
-        )
-        self.start_btn.grid(row=0, column=0, padx=6)
-
-        self.reset_btn = tk.Button(
-            btn_frame,
-            text="↺ リセット",
-            bg="#475569",
-            fg="#ffffff",
-            activebackground="#334155",
-            activeforeground="#ffffff",
-            command=self.reset,
-            **btn_cfg,
-        )
-        self.reset_btn.grid(row=0, column=1, padx=6)
-
-        # ── アラーム設定 ──
-        alarm_container = tk.Frame(main, bg="#1a1a2e")
-        alarm_container.pack(fill="x", pady=(0, 12))
-
-        alarm_header = tk.Label(
-            alarm_container,
-            text="アラーム設定",
-            font=("Helvetica", 10),
-            fg="#94a3b8",
-            bg="#1a1a2e",
-            anchor="w",
-        )
-        alarm_header.pack(fill="x", pady=(0, 4))
-
-        alarm_input_row = tk.Frame(alarm_container, bg="#1a1a2e")
-        alarm_input_row.pack(fill="x", pady=(0, 6))
-
+    def _build_alarm_tab(self, tab):
         self.alarm_var = tk.StringVar(value=self.alarm_history[0] if self.alarm_history else "")
-        self.alarm_combo = HistoryCombo(
-            alarm_input_row,
-            textvariable=self.alarm_var,
-            get_history=lambda: self.alarm_history,
-            on_change_history=self._set_alarm_history,
-            font=("Courier New", 11),
-        )
-        self.alarm_combo.pack(side="left", fill="x", expand=True, ipady=3, padx=(0, 6))
-        self.alarm_combo.bind_return(lambda e: self.add_alarm())
+        self.alarm_combo, self.alarm_count_label = self._build_input_row(
+            tab, "何分後に知らせるか入力して Enter（例: 3 ／ 1.5 ／ 1:30）",
+            self.alarm_var, lambda: self.alarm_history, self._set_alarm_history,
+            self.add_alarm, self.remove_alarm, "例: 3")
+        self.alarm_tree = self._make_tree(tab, [
+            ("label", "アラーム", 150, True),
+            ("remain", "残り時間", 110, False),
+            ("at", "通知予定", 110, False),
+        ], self.remove_alarm)
 
-        add_alarm_btn = tk.Button(
-            alarm_input_row,
-            text="＋ 追加",
-            font=("Helvetica", 10, "bold"),
-            bg="#8b5cf6",
-            fg="#ffffff",
-            activebackground="#7c3aed",
-            activeforeground="#ffffff",
-            bd=0,
-            relief="flat",
-            cursor="hand2",
-            padx=10,
-            command=self.add_alarm,
-        )
-        add_alarm_btn.pack(side="left", padx=(0, 4))
-
-        remove_alarm_btn = tk.Button(
-            alarm_input_row,
-            text="－ 削除",
-            font=("Helvetica", 10, "bold"),
-            bg="#475569",
-            fg="#ffffff",
-            activebackground="#334155",
-            activeforeground="#ffffff",
-            bd=0,
-            relief="flat",
-            cursor="hand2",
-            padx=10,
-            command=self.remove_alarm,
-        )
-        remove_alarm_btn.pack(side="left")
-
-        alarm_list_frame = tk.Frame(alarm_container, bg="#16213e", bd=0)
-        alarm_list_frame.pack(fill="x")
-
-        self.alarm_listbox = tk.Listbox(
-            alarm_list_frame,
-            font=("Courier New", 10),
-            fg="#e2e8f0",
-            bg="#16213e",
-            selectbackground="#8b5cf6",
-            selectforeground="#ffffff",
-            bd=0,
-            highlightthickness=0,
-            activestyle="none",
-            height=2,
-        )
-        self.alarm_listbox.pack(fill="x", padx=6, pady=6)
-        self.alarm_listbox.bind("<Double-Button-1>", lambda e: self.remove_alarm())
-
-        # ── 時報設定（設定した時刻になったら音声で通知） ──
-        time_notify_container = tk.Frame(main, bg="#1a1a2e")
-        time_notify_container.pack(fill="x")
-
-        time_notify_header = tk.Label(
-            time_notify_container,
-            text="時報設定（例: 9:00 または 14:30）",
-            font=("Helvetica", 10),
-            fg="#94a3b8",
-            bg="#1a1a2e",
-            anchor="w",
-        )
-        time_notify_header.pack(fill="x", pady=(0, 4))
-
-        time_notify_input_row = tk.Frame(time_notify_container, bg="#1a1a2e")
-        time_notify_input_row.pack(fill="x", pady=(0, 6))
-
+    def _build_time_notify_tab(self, tab):
         self.time_notify_var = tk.StringVar(
-            value=self.time_notify_history[0] if self.time_notify_history else ""
-        )
-        self.time_notify_combo = HistoryCombo(
-            time_notify_input_row,
-            textvariable=self.time_notify_var,
-            get_history=lambda: self.time_notify_history,
-            on_change_history=self._set_time_notify_history,
-            font=("Courier New", 11),
-        )
-        self.time_notify_combo.pack(side="left", fill="x", expand=True, ipady=3, padx=(0, 6))
-        self.time_notify_combo.bind_return(lambda e: self.add_time_notification())
+            value=self.time_notify_history[0] if self.time_notify_history else "")
+        self.time_notify_combo, self.time_notify_count_label = self._build_input_row(
+            tab, "時刻を入力して Enter。毎日読み上げます（例: 9:00 ／ 0845）",
+            self.time_notify_var, lambda: self.time_notify_history, self._set_time_notify_history,
+            self.add_time_notification, self.remove_time_notification, "例: 9:00")
         self.time_notify_combo.bind_keyrelease(self._auto_format_time_notify)
+        self.time_notify_tree = self._make_tree(tab, [
+            ("time", "時刻", 110, True),
+            ("repeat", "繰り返し", 110, False),
+            ("next", "次の通知", 150, False),
+        ], self.remove_time_notification)
 
-        add_time_notify_btn = tk.Button(
-            time_notify_input_row,
-            text="＋ 追加",
-            font=("Helvetica", 10, "bold"),
-            bg="#8b5cf6",
-            fg="#ffffff",
-            activebackground="#7c3aed",
-            activeforeground="#ffffff",
-            bd=0,
-            relief="flat",
-            cursor="hand2",
-            padx=10,
-            command=self.add_time_notification,
+    def _build_log(self, parent):
+        ctk.CTkLabel(parent, text="📜 ログ", font=ui_font(12, True), text_color=MUTED,
+                     anchor="w").pack(fill="x", padx=2, pady=(0, 2))
+        frame = ctk.CTkFrame(parent, fg_color=LOG_BG, corner_radius=8, height=10)
+        frame.pack(fill="x")
+        self.log_listbox = tk.Listbox(
+            frame, font=(UI_FONT, 11), fg=LOG_FG, bg=LOG_BG,
+            selectbackground="#1f6aa5", selectforeground="#ffffff",
+            bd=0, highlightthickness=0, activestyle="none", height=3,
         )
-        add_time_notify_btn.pack(side="left", padx=(0, 4))
-
-        remove_time_notify_btn = tk.Button(
-            time_notify_input_row,
-            text="－ 削除",
-            font=("Helvetica", 10, "bold"),
-            bg="#475569",
-            fg="#ffffff",
-            activebackground="#334155",
-            activeforeground="#ffffff",
-            bd=0,
-            relief="flat",
-            cursor="hand2",
-            padx=10,
-            command=self.remove_time_notification,
-        )
-        remove_time_notify_btn.pack(side="left")
-
-        time_notify_list_frame = tk.Frame(time_notify_container, bg="#16213e", bd=0)
-        time_notify_list_frame.pack(fill="x")
-
-        self.time_notify_listbox = tk.Listbox(
-            time_notify_list_frame,
-            font=("Courier New", 10),
-            fg="#e2e8f0",
-            bg="#16213e",
-            selectbackground="#8b5cf6",
-            selectforeground="#ffffff",
-            bd=0,
-            highlightthickness=0,
-            activestyle="none",
-            height=5,
-        )
-        self.time_notify_listbox.pack(fill="x", padx=6, pady=6)
-        self.time_notify_listbox.bind("<Double-Button-1>", lambda e: self.remove_time_notification())
-
-        # ── ログ（操作履歴・通知履歴の記録） ──
-        time_notify_log_header = tk.Label(
-            time_notify_container,
-            text="ログ",
-            font=("Helvetica", 10),
-            fg="#94a3b8",
-            bg="#1a1a2e",
-            anchor="w",
-        )
-        time_notify_log_header.pack(fill="x", pady=(8, 4))
-
-        time_notify_log_frame = tk.Frame(time_notify_container, bg="#16213e", bd=0)
-        time_notify_log_frame.pack(fill="x")
-
-        self.time_notify_log_listbox = tk.Listbox(
-            time_notify_log_frame,
-            font=("Courier New", 10),
-            fg="#4ade80",
-            bg="#16213e",
-            selectbackground="#8b5cf6",
-            selectforeground="#ffffff",
-            bd=0,
-            highlightthickness=0,
-            activestyle="none",
-            height=3,
-        )
-        self.time_notify_log_listbox.pack(fill="x", padx=6, pady=6)
+        bar = ctk.CTkScrollbar(frame, command=self.log_listbox.yview, height=10)
+        self.log_listbox.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y", padx=(0, 4), pady=6)
+        self.log_listbox.pack(side="left", fill="x", expand=True, padx=(10, 0), pady=6)
 
     # ── タスクトレイ格納・復元・完全終了 ──
     def hide_to_tray(self):
         """ウィンドウを隠してタスクトレイに格納する（閉じるボタンの挙動が
         「トレイに格納」設定の場合に on_close_button から呼ばれる）。"""
         if _pystray is None:
-            # pystray が利用できない環境ではトレイ格納ができないため、
-            # 確認の上で通常終了する。
+            # pystray が使えない環境ではトレイに格納できないため、知らせてから終了する
             messagebox.showwarning(
                 APP_TITLE,
                 "タスクトレイ機能（pystray）が利用できないため、\n"
                 "ウィンドウを閉じるとアプリを終了します。",
+                parent=self.root,
             )
             self.do_full_exit()
             return
 
         self.root.withdraw()
         self._log("📥 トレイに格納しました")
-
         if self.tray_icon is None:
             self._start_tray_icon()
 
@@ -1353,10 +1187,8 @@ class Stopwatch:
         threading.Thread(target=self.tray_icon.run, daemon=True).start()
 
     def _recreate_tray_icon(self):
-        """Explorerのタスクバー再作成でシステムトレイアイコンも消えるため、
-        既存のトレイアイコンを停止してから作り直す。"""
-        old = self.tray_icon
-        self.tray_icon = None
+        """Explorer のタスクバー再作成でトレイアイコンも消えるため、止めてから作り直す。"""
+        old, self.tray_icon = self.tray_icon, None
         if old is not None:
             try:
                 old.stop()
@@ -1383,30 +1215,27 @@ class Stopwatch:
         self.root.lift()
         self.root.focus_force()
         self._log("📤 トレイから復元しました")
+        self._focus_current_input()
 
     def confirm_quit(self):
-        """「完全終了」ボタン押下時の確認ダイアログ。"""
+        """「⏻完全終了」ボタン押下時の確認ダイアログ。"""
         if messagebox.askyesno(
             APP_TITLE,
             "完全終了しますか？\nタスクトレイのアイコンも終了し、アプリは完全に終了します。",
+            parent=self.root,
         ):
             self.do_full_exit()
 
     def on_close_button(self):
-        """タイトルバーの閉じるボタン（×）押下時の処理。
-        ⚙設定ダイアログで選択された close_button_behavior 設定値に従って
-        分岐する（D:\\TOOLS\\CLAUDE.md「⚙設定ボタンの標準仕様」参照）。"""
-        behavior = self.settings.get("close_button_behavior", "tray")
-        if behavior == "tray":
+        """タイトルバーの閉じるボタン（×）。⚙設定の close_button_behavior に従う。"""
+        if self.settings.get("close_button_behavior", "tray") == "tray":
             self.hide_to_tray()
         else:
             self.do_full_exit()
 
     def do_full_exit(self):
-        """タスクトレイのアイコンを含め、アプリを完全に終了する。
-        ×ボタン（完全終了設定時）・⏻完全終了ボタン・トレイ右クリックメニューの
-        「完全終了」の3箇所から共通で呼ばれる終了処理（D:\\TOOLS\\CLAUDE.md
-        「⚙設定ボタンの標準仕様」参照）。"""
+        """トレイアイコンを含めてアプリを完全に終了する。×ボタン（完全終了設定時）・
+        ⏻完全終了ボタン・トレイの「完全終了」の3箇所から共通で呼ばれる。"""
         if self._quitting:
             return
         self._quitting = True
@@ -1426,8 +1255,7 @@ class Stopwatch:
 
     # ── 再起動 ──
     def confirm_restart(self):
-        """「🔁再起動」ボタン押下時の処理（D:\\TOOLS\\CLAUDE.md
-        「🔁再起動ボタンの標準仕様」参照）。"""
+        """「🔁再起動」ボタン（D:\\TOOLS\\CLAUDE.md「🔁再起動ボタンの標準仕様」）。"""
         if not messagebox.askyesno(APP_TITLE, "再起動しますか？", parent=self.root):
             return
         # 新プロセスが「既に起動中」と誤判定しないよう、起動より前に解放する
@@ -1615,8 +1443,7 @@ class Stopwatch:
         try:
             path = os.path.normpath(_SELF_PATH)
             subprocess.Popen(f'explorer /select,"{path}"')
-            # クリップボードへ自分自身のフルパスをコピーする
-            # （D:\TOOLS\CLAUDE.md「GUIツールの標準仕様」参照）
+            # 自分自身のフルパスもクリップボードへコピーする（CLAUDE.md「GUIツールの標準仕様」）
             try:
                 self.root.clipboard_clear()
                 self.root.clipboard_append(path)
@@ -1625,49 +1452,35 @@ class Stopwatch:
                 pass
             self._log("📂 このファイルの場所を開きました（パスをコピーしました）")
         except Exception as e:
-            messagebox.showerror(APP_TITLE, f"エクスプローラーを開けませんでした。\n{e}")
+            messagebox.showerror(APP_TITLE, f"エクスプローラーを開けませんでした。\n{e}", parent=self.root)
 
-    # ── スタートアップ登録 ──
-    def _center_dialog(self, dlg, parent=None):
-        """サブGUI（tk.Toplevel によるダイアログ）を、メインGUIの位置を
-        基準に中央配置する。winfo_screenwidth/height（常にプライマリ
-        モニター基準）は使わず、メインGUIの実際の座標を基準にすることで、
-        セカンダリモニターに本体ウィンドウを置いている環境でもサブGUIが
-        正しく追従する（D:\\TOOLS\\CLAUDE.md「サブGUIの表示位置」参照）。"""
-        parent = parent or self.root
-        parent.update_idletasks()
-        dlg.update_idletasks()
-        dw = dlg.winfo_reqwidth()
-        dh = dlg.winfo_reqheight()
-        px, py = parent.winfo_rootx(), parent.winfo_rooty()
-        pw, ph = parent.winfo_width(), parent.winfo_height()
-        cx = px + (pw - dw) // 2
-        cy = py + (ph - dh) // 2
-        dlg.geometry(f"+{cx}+{cy}")
+    # ── サブGUI（CTkToplevel）の共通部品 ──
+    def _center_child(self, win):
+        """サブGUIをメインGUI中央に置く。winfo_screenwidth/height（常にプライマリモニター
+        基準）は使わず、メインGUIの実座標を基準にする（CLAUDE.md「サブGUIの表示位置」）。"""
+        self.root.update_idletasks()
+        win.update_idletasks()
+        rx, ry = self.root.winfo_rootx(), self.root.winfo_rooty()
+        rw, rh = self.root.winfo_width(), self.root.winfo_height()
+        ww = max(win.winfo_width(), win.winfo_reqwidth())
+        wh = max(win.winfo_height(), win.winfo_reqheight())
+        win.wm_geometry(f"+{rx + max(0, (rw - ww) // 2)}+{ry + max(0, (rh - wh) // 2)}")
 
     def _attach_follow(self, sub):
-        """サブGUI(sub)をメインGUI(self.root)の移動・リサイズに追従させ、
-        常にメインGUI中央へ再配置する（D:\\TOOLS\\CLAUDE.md「サブGUIの
-        メインGUI追従」参照）。オフセットを保持する方式は、セカンダリ
-        モニター（異なるDPIスケーリング環境を含む）への移動時にサブGUIが
-        画面左上付近へ飛ぶ不具合の原因になるため使わず、メインGUIの位置・
-        サイズが変化するたびに _center_dialog() を毎回呼び直す方式に統一する。
-        """
+        """サブGUIをメインGUIの移動・リサイズに追従させ、常にメインGUI中央へ置き直す
+        （オフセット維持方式は使わない。CLAUDE.md「サブGUIのメインGUI追従」）。"""
         root = self.root
-        last_state = [root.winfo_rootx(), root.winfo_rooty(),
-                      root.winfo_width(), root.winfo_height()]
+        last_state = [root.winfo_rootx(), root.winfo_rooty(), root.winfo_width(), root.winfo_height()]
 
         def _on_main_configure(event):
             if event.widget is not root:
                 return
-            state = (root.winfo_rootx(), root.winfo_rooty(),
-                      root.winfo_width(), root.winfo_height())
-            if state == tuple(last_state):
+            state = [root.winfo_rootx(), root.winfo_rooty(), root.winfo_width(), root.winfo_height()]
+            if state == last_state:
                 return  # 実際に変化していない場合は無視
             last_state[:] = state
-            if not sub.winfo_exists():
-                return
-            self._center_dialog(sub)
+            if sub.winfo_exists():
+                self._center_child(sub)
 
         handler_id = root.bind("<Configure>", _on_main_configure, add="+")
 
@@ -1680,132 +1493,121 @@ class Stopwatch:
 
         sub.bind("<Destroy>", _on_sub_destroy, add="+")
 
+    def _new_dialog(self, title):
+        """サブGUIを作る。中身を作ってから _show_dialog() で中央に出す。
+        resizable() は1回だけ呼ぶ（CTkToplevel は呼ぶたびに一度隠して出し直すため）。"""
+        dlg = ctk.CTkToplevel(self.root)
+        dlg.withdraw()
+        dlg.title(title)
+        dlg.resizable(False, False)
+        dlg.transient(self.root)
+        apply_dialog_icon(dlg)
+        return dlg
+
+    def _show_dialog(self, dlg, wait=False):
+        """サブGUIをメインGUI中央に出してモーダルにする。"""
+        self._center_child(dlg)
+        dlg.deiconify()
+        self._attach_follow(dlg)
+        dlg.after(10, lambda: self._safe_grab(dlg))
+        for _delay in (150, 400):
+            dlg.after(_delay, lambda: self._safe_lift(dlg))
+        if wait:
+            dlg.wait_window()
+
+    @staticmethod
+    def _safe_grab(dlg):
+        try:
+            if dlg.winfo_exists():
+                dlg.grab_set()
+        except tk.TclError:
+            pass
+
+    @staticmethod
+    def _safe_lift(dlg):
+        try:
+            if dlg.winfo_exists():
+                dlg.lift()
+                dlg.focus_force()
+        except tk.TclError:
+            pass
+
+    @staticmethod
+    def _section(parent, title, note=None):
+        box = ctk.CTkFrame(parent, corner_radius=8)
+        box.pack(fill="x", pady=(0, 10))
+        ctk.CTkLabel(box, text=title, font=ui_font(13, True), anchor="w").pack(fill="x", padx=12, pady=(8, 2))
+        if note:
+            ctk.CTkLabel(box, text=note, text_color=MUTED, anchor="w").pack(fill="x", padx=12, pady=(0, 4))
+        return box
+
+    @staticmethod
+    def _dialog_ok_cancel(parent, on_ok, on_cancel):
+        btns = ctk.CTkFrame(parent, fg_color="transparent")
+        btns.pack(pady=(4, 0))
+        ctk.CTkButton(btns, text="OK", width=110, command=on_ok,
+                      fg_color=GREEN, hover_color=GREEN_HOVER).pack(side="left", padx=6)
+        ctk.CTkButton(btns, text="キャンセル", width=110, command=on_cancel,
+                      fg_color=GRAY, hover_color=GRAY_HOVER).pack(side="left", padx=6)
+
     # ── ⚙設定（閉じるボタンの挙動設定） ──
     def open_settings_dialog(self):
-        """⚙設定ボタン押下時。タイトルバーの閉じるボタン（×）の挙動
-        （トレイに格納 / 完全終了）を選択させるダイアログを開く
-        （D:\\TOOLS\\CLAUDE.md「⚙設定ボタンの標準仕様」参照）。"""
-        dlg = tk.Toplevel(self.root)
-        dlg.title("設定")
-        dlg.configure(bg="#1a1a2e")
-        dlg.resizable(False, False)
-        dlg.grab_set()
-        dlg.transient(self.root)
-        if os.path.exists(ICO_PATH):
-            try:
-                dlg.iconbitmap(ICO_PATH)
-            except Exception:
-                pass
+        """⚙設定ボタン（CLAUDE.md「⚙設定ボタンの標準仕様」）。"""
+        dlg = self._new_dialog(f"{_SCRIPT_NAME} — 設定")
+        body = ctk.CTkFrame(dlg, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=16, pady=16)
 
-        tk.Label(
-            dlg, text="閉じるボタン（×）の挙動",
-            font=("Yu Gothic UI", 10, "bold"),
-            fg="#38bdf8", bg="#1a1a2e",
-        ).pack(padx=20, pady=(18, 2), anchor="w")
-        tk.Label(
-            dlg, text="タイトルバーの × を押したときの動作を選んでください。",
-            font=("Helvetica", 9), fg="#94a3b8", bg="#1a1a2e",
-        ).pack(padx=20, pady=(0, 12), anchor="w")
+        box = self._section(body, "✖ タイトルバーの閉じるボタン（×）の挙動",
+                            "×を押したときの動作を選んでください。")
+        behavior_var = tk.StringVar(value=self.settings.get("close_button_behavior", "tray"))
+        ctk.CTkRadioButton(box, text="🗂 トレイに格納", variable=behavior_var,
+                           value="tray").pack(anchor="w", padx=16, pady=2)
+        ctk.CTkRadioButton(box, text="⏻ 完全終了", variable=behavior_var,
+                           value="exit").pack(anchor="w", padx=16, pady=(2, 10))
 
-        behavior_var = tk.StringVar(
-            value=self.settings.get("close_button_behavior", "tray")
-        )
-
-        radio_frame = tk.Frame(dlg, bg="#1a1a2e")
-        radio_frame.pack(padx=20, pady=(0, 16), anchor="w")
-        tk.Radiobutton(
-            radio_frame, text="🗂 トレイに格納",
-            variable=behavior_var, value="tray",
-            font=("Helvetica", 10), bg="#1a1a2e", fg="#e2e8f0",
-            selectcolor="#334155", activebackground="#1a1a2e", activeforeground="#38bdf8",
-        ).pack(anchor="w")
-        tk.Radiobutton(
-            radio_frame, text="⏻ 完全終了",
-            variable=behavior_var, value="exit",
-            font=("Helvetica", 10), bg="#1a1a2e", fg="#e2e8f0",
-            selectcolor="#334155", activebackground="#1a1a2e", activeforeground="#38bdf8",
-        ).pack(anchor="w")
-
-        def _close():
-            dlg.destroy()
+        box2 = self._section(body, "🚀 スタートアップ", "登録したショートカットをエクスプローラーで確認できます。")
+        ctk.CTkButton(box2, text="📂 スタートアップフォルダを開く",
+                      command=lambda: self._open_startup_folder(dlg)).pack(anchor="w", padx=16, pady=(2, 10))
 
         def _ok():
             self.settings["close_button_behavior"] = behavior_var.get()
             save_settings(self.settings)
-            self._log(
-                "⚙ 閉じるボタンの挙動を"
-                + ("「トレイに格納」" if behavior_var.get() == "tray" else "「完全終了」")
-                + "に設定しました"
-            )
-            _close()
+            self._log("⚙ 閉じるボタンの挙動を"
+                      + ("「トレイに格納」" if behavior_var.get() == "tray" else "「完全終了」")
+                      + "に設定しました")
+            dlg.destroy()
 
-        def _open_startup_folder():
-            startup_dir = StartupManager._get_startup_dir()
-            if not startup_dir or not os.path.isdir(startup_dir):
-                messagebox.showwarning(
-                    "エラー", "スタートアップフォルダを取得できませんでした。", parent=dlg
-                )
-                return
-            try:
-                os.startfile(startup_dir)
-            except Exception as e:
-                messagebox.showerror(
-                    "エラー", f"スタートアップフォルダを開けませんでした:\n{e}", parent=dlg
-                )
+        self._dialog_ok_cancel(body, _ok, dlg.destroy)
+        dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
+        self._show_dialog(dlg, wait=True)
 
-        tk.Button(
-            dlg, text="📂 スタートアップフォルダを開く",
-            font=("Helvetica", 9), bg="#334155", fg="#e2e8f0", bd=0,
-            relief="flat", cursor="hand2",
-            activebackground="#1e293b", activeforeground="#ffffff",
-            command=_open_startup_folder,
-        ).pack(padx=20, pady=(0, 16), anchor="w")
+    @staticmethod
+    def _open_startup_folder(parent):
+        startup_dir = StartupManager._get_startup_dir()
+        if not startup_dir or not os.path.isdir(startup_dir):
+            messagebox.showwarning("エラー", "スタートアップフォルダを取得できませんでした。", parent=parent)
+            return
+        try:
+            os.startfile(startup_dir)
+        except Exception as e:
+            messagebox.showerror("エラー", f"スタートアップフォルダを開けませんでした:\n{e}", parent=parent)
 
-        bf = tk.Frame(dlg, bg="#1a1a2e")
-        bf.pack(pady=(0, 16))
-        tk.Button(
-            bf, text="OK", width=10, font=("Helvetica", 10),
-            bg="#8b5cf6", fg="#ffffff", bd=0, relief="flat", cursor="hand2",
-            activebackground="#7c3aed", activeforeground="#ffffff",
-            command=_ok,
-        ).pack(side="left", padx=6)
-        tk.Button(
-            bf, text="キャンセル", width=10, font=("Helvetica", 10),
-            bg="#334155", fg="#e2e8f0", bd=0, relief="flat", cursor="hand2",
-            activebackground="#1e293b", activeforeground="#ffffff",
-            command=_close,
-        ).pack(side="left", padx=6)
-
-        dlg.protocol("WM_DELETE_WINDOW", _close)
-        self._center_dialog(dlg)
-        self._attach_follow(dlg)
-        dlg.wait_window()
-
+    # ── スタートアップ登録 ──
     def _update_startup_btn(self):
         """スタートアップ登録状態に合わせてボタンの表示を更新する。"""
         registered = StartupManager.is_registered()
         self._startup_registered_state = registered
         if registered:
-            self.startup_btn.config(
-                text="✓ スタートアップ登録済み",
-                bg="#14532d", fg="#86efac",
-                activebackground="#166534", activeforeground="#86efac",
-            )
+            self.startup_btn.configure(text="✓ スタートアップ登録済み",
+                                       fg_color=GREEN, hover_color=GREEN_HOVER)
         else:
-            self.startup_btn.config(
-                text="☆ スタートアップに登録",
-                bg="#334155", fg="#e2e8f0",
-                activebackground="#1e293b", activeforeground="#ffffff",
-            )
+            theme = ctk.ThemeManager.theme["CTkButton"]
+            self.startup_btn.configure(text="☆スタートアップ登録",
+                                       fg_color=theme["fg_color"], hover_color=theme["hover_color"])
 
     def _poll_startup_status(self):
-        """スタートアップフォルダのショートカットをユーザーが手動で削除
-        （またはコピー等で追加）した場合でも、ボタン表示が実際の登録状態と
-        食い違ったままにならないよう、定期的に実際の状態を確認して同期する。
-        （ボタンクリック時は _toggle_startup 内で毎回 is_registered() を
-        見て正しくトグルされるが、表示自体はクリックか起動時にしか
-        更新されなかったため、外部でショートカットが削除された場合に
-        表示だけ「✓ 登録済み」のまま残ってしまう不具合があった。）"""
+        """ショートカットを外部（エクスプローラー等）で消した／足した場合も、
+        ボタンの表示を実際の登録状態に合わせる（2秒ごと）。"""
         try:
             if StartupManager.is_registered() != getattr(self, "_startup_registered_state", None):
                 self._update_startup_btn()
@@ -1814,54 +1616,23 @@ class Stopwatch:
         self.root.after(2000, self._poll_startup_status)
 
     def _prompt_startup_mode(self):
-        """スタートアップ新規登録専用のダイアログ。PC起動時にこのアプリが
-        自動起動する際の挙動（タスクトレイに格納 / GUIを画面に表示）を
-        ユーザーに選ばせる。OK 押下時は True（タスクトレイ格納）/
-        False（GUI表示）を返し、キャンセル時は None を返す。"""
+        """スタートアップ新規登録時に、PC起動時の挙動を選ばせる。
+        OK なら True（トレイ格納）／False（GUI表示）、キャンセルなら None を返す。"""
         if self.root.state() == "withdrawn":
             self.root.deiconify()
             self.root.lift()
 
-        dlg = tk.Toplevel(self.root)
-        dlg.title("スタートアップ登録")
-        dlg.configure(bg="#1a1a2e")
-        dlg.resizable(False, False)
-        dlg.grab_set()
-        dlg.transient(self.root)
-        if os.path.exists(ICO_PATH):
-            try:
-                dlg.iconbitmap(ICO_PATH)
-            except Exception:
-                pass
-
-        tk.Label(
-            dlg, text="PC起動時の動作を選んでください",
-            font=("Yu Gothic UI", 10, "bold"),
-            fg="#38bdf8", bg="#1a1a2e",
-        ).pack(padx=20, pady=(18, 2), anchor="w")
-        tk.Label(
-            dlg, text=f"スタートアップから {_SCRIPT_NAME} が自動起動する際の挙動です。",
-            font=("Helvetica", 9), fg="#94a3b8", bg="#1a1a2e",
-        ).pack(padx=20, pady=(0, 12), anchor="w")
-
+        dlg = self._new_dialog("スタートアップ登録")
+        body = ctk.CTkFrame(dlg, fg_color="transparent")
+        body.pack(fill="both", expand=True, padx=16, pady=16)
+        box = self._section(body, "🚀 PC起動時の動作を選んでください",
+                            f"スタートアップから {_SCRIPT_NAME} が自動起動する際の挙動です。")
         mode_var = tk.StringVar(
-            value="tray" if bool(self.settings.get("startup_minimized", True)) else "gui"
-        )
-
-        radio_frame = tk.Frame(dlg, bg="#1a1a2e")
-        radio_frame.pack(padx=20, pady=(0, 16), anchor="w")
-        tk.Radiobutton(
-            radio_frame, text="🗂 タスクトレイに格納して起動する",
-            variable=mode_var, value="tray",
-            font=("Helvetica", 10), bg="#1a1a2e", fg="#e2e8f0",
-            selectcolor="#334155", activebackground="#1a1a2e", activeforeground="#38bdf8",
-        ).pack(anchor="w")
-        tk.Radiobutton(
-            radio_frame, text="🪟 GUI を画面に出現させる",
-            variable=mode_var, value="gui",
-            font=("Helvetica", 10), bg="#1a1a2e", fg="#e2e8f0",
-            selectcolor="#334155", activebackground="#1a1a2e", activeforeground="#38bdf8",
-        ).pack(anchor="w")
+            value="tray" if bool(self.settings.get("startup_minimized", True)) else "gui")
+        ctk.CTkRadioButton(box, text="🗂 タスクトレイに格納して起動する", variable=mode_var,
+                           value="tray").pack(anchor="w", padx=16, pady=2)
+        ctk.CTkRadioButton(box, text="🪟 GUI を画面に出現させる", variable=mode_var,
+                           value="gui").pack(anchor="w", padx=16, pady=(2, 10))
 
         result = {"value": None}
 
@@ -1869,36 +1640,13 @@ class Stopwatch:
             result["value"] = (mode_var.get() == "tray")
             dlg.destroy()
 
-        def _cancel():
-            result["value"] = None
-            dlg.destroy()
-
-        bf = tk.Frame(dlg, bg="#1a1a2e")
-        bf.pack(pady=(0, 16))
-        tk.Button(
-            bf, text="OK", width=10, font=("Helvetica", 10),
-            bg="#8b5cf6", fg="#ffffff", bd=0, relief="flat", cursor="hand2",
-            activebackground="#7c3aed", activeforeground="#ffffff",
-            command=_ok,
-        ).pack(side="left", padx=6)
-        tk.Button(
-            bf, text="キャンセル", width=10, font=("Helvetica", 10),
-            bg="#334155", fg="#e2e8f0", bd=0, relief="flat", cursor="hand2",
-            activebackground="#1e293b", activeforeground="#ffffff",
-            command=_cancel,
-        ).pack(side="left", padx=6)
-
-        dlg.protocol("WM_DELETE_WINDOW", _cancel)
-        self._center_dialog(dlg)
-        self._attach_follow(dlg)
-        dlg.wait_window()
+        self._dialog_ok_cancel(body, _ok, dlg.destroy)
+        dlg.protocol("WM_DELETE_WINDOW", dlg.destroy)
+        self._show_dialog(dlg, wait=True)
         return result["value"]
 
     def _toggle_startup(self):
-        """ボタン押下でスタートアップ登録／解除をトグルする。
-        新規登録時のみ _prompt_startup_mode() で PC起動時の挙動を選ばせる。
-        解除時（既に登録済みの状態でボタンを押した場合）は確認ダイアログを
-        出さず、そのままショートカットを削除する。"""
+        """スタートアップ登録／解除をトグルする。新規登録時のみ起動方法を選ばせる。"""
         if StartupManager.is_registered():
             ok, msg = StartupManager.unregister()
         else:
@@ -1913,10 +1661,8 @@ class Stopwatch:
         if ok:
             self._log(f"☆ {msg}")
         else:
-            messagebox.showerror(
-                APP_TITLE,
-                msg + "\n\n管理者として実行すると成功する場合があります。",
-            )
+            messagebox.showerror(APP_TITLE, msg + "\n\n管理者として実行すると成功する場合があります。",
+                                 parent=self.root)
         self._update_startup_btn()
 
     # ── アラーム関連 ──
@@ -1956,10 +1702,11 @@ class Stopwatch:
         try:
             seconds, label = self._parse_time(raw)
         except (ValueError, IndexError):
-            messagebox.showerror(APP_TITLE, "時間の形式が正しくありません。\n例: 3  または  1:30")
+            messagebox.showerror(APP_TITLE, "時間の形式が正しくありません。\n例: 3  または  1:30",
+                                 parent=self.root)
             return
         if seconds <= 0:
-            messagebox.showerror(APP_TITLE, "0より大きい時間を指定してください。")
+            messagebox.showerror(APP_TITLE, "0より大きい時間を指定してください。", parent=self.root)
             return
 
         # 「追加」を押した瞬間から指定時間後に通知する、独立したタイマーとして
@@ -1967,7 +1714,10 @@ class Stopwatch:
         # 同じ長さのアラームでも押した時刻が異なれば別々に鳴るべきなので、
         # 重複チェックは行わない。
         target_perf = time.perf_counter() + seconds
-        alarm = {"seconds": seconds, "label": label, "target_perf": target_perf}
+        at = datetime.datetime.now() + datetime.timedelta(seconds=seconds)
+        at_text = at.strftime("%H:%M:%S")
+        alarm = {"seconds": seconds, "label": label, "target_perf": target_perf,
+                 "at_text": at_text}
         self.alarms.append(alarm)
         self.alarms.sort(key=lambda a: a["target_perf"])
         self._refresh_alarm_list()
@@ -1984,14 +1734,15 @@ class Stopwatch:
         save_alarm_history(self.alarm_history)
 
     def remove_alarm(self):
-        sel = self.alarm_listbox.curselection()
+        sel = self.alarm_tree.selection()
         if not sel:
             return
-        idx = sel[0]
+        idx = self.alarm_tree.index(sel[0])
         if 0 <= idx < len(self.alarms):
             label = self.alarms[idx]["label"]
             del self.alarms[idx]
             self._refresh_alarm_list()
+            _select_tree_index(self.alarm_tree, idx)
             self._log(f"－ アラームを削除しました（{label}後に通知）")
 
     @staticmethod
@@ -2002,17 +1753,18 @@ class Stopwatch:
         return f"{hours:02d}:{minutes:02d}:{secs:02d}"
 
     def _refresh_alarm_list(self):
-        # 削除ボタン等の操作対象を保てるよう、再描画前の選択状態を覚えておき、
-        # 描画後に復元する（カウントダウン表示のため毎回再描画するので必要）。
-        sel = self.alarm_listbox.curselection()
+        # 残り時間を出すため 200ms ごとに呼ばれる。件数が同じなら値だけ書き換えるので、
+        # 選択状態はそのまま残る（_sync_tree 参照）。
         now = time.perf_counter()
-        self.alarm_listbox.delete(0, "end")
-        for a in self.alarms:
-            countdown = self._fmt_countdown(a["target_perf"] - now)
-            self.alarm_listbox.insert("end", f"{a['label']}後に通知（残り {countdown}）")
-        for idx in sel:
-            if idx < self.alarm_listbox.size():
-                self.alarm_listbox.selection_set(idx)
+        rows = [
+            (f"{a['label']}後", self._fmt_countdown(a["target_perf"] - now), a.get("at_text", ""))
+            for a in self.alarms
+        ]
+        _sync_tree(self.alarm_tree, rows)
+        text = f"全 {len(rows)} 件" if rows else "アラームはありません"
+        if text != self._alarm_count_text:
+            self._alarm_count_text = text
+            self.alarm_count_label.configure(text=text)
 
     def _check_alarms(self):
         # ストップウォッチの経過時間(self.elapsed)ではなく、各アラームが
@@ -2084,11 +1836,12 @@ class Stopwatch:
         try:
             hour, minute, label = self._parse_clock_time(raw)
         except (ValueError, IndexError):
-            messagebox.showerror(APP_TITLE, "時刻の形式が正しくありません。\n例: 9:00  または  14:30")
+            messagebox.showerror(APP_TITLE, "時刻の形式が正しくありません。\n例: 9:00  または  14:30",
+                                 parent=self.root)
             return
         for t in self.time_notifications:
             if t["hour"] == hour and t["minute"] == minute:
-                messagebox.showinfo(APP_TITLE, "同じ時刻の時報が既に設定されています。")
+                messagebox.showinfo(APP_TITLE, "同じ時刻の時報が既に設定されています。", parent=self.root)
                 return
 
         now = datetime.datetime.now()
@@ -2111,25 +1864,28 @@ class Stopwatch:
         save_time_notify_history(self.time_notify_history)
 
     def remove_time_notification(self):
-        sel = self.time_notify_listbox.curselection()
+        sel = self.time_notify_tree.selection()
         if not sel:
             return
-        idx = sel[0]
+        idx = self.time_notify_tree.index(sel[0])
         if 0 <= idx < len(self.time_notifications):
             t = self.time_notifications[idx]
             del self.time_notifications[idx]
             self._refresh_time_notify_list()
             save_time_notify_list(self.time_notifications)
+            _select_tree_index(self.time_notify_tree, idx)
             self._log(f"－ 時報を削除しました（{t['hour']:02d}:{t['minute']:02d} {t['label']}）")
 
     def _refresh_time_notify_list(self):
-        # 時報は目覚まし時計のように毎日繰り返し通知するため、その日
-        # 鳴り終えたかどうかを示す「済」マークは表示しない（一度きりの
-        # アラーム設定だという誤解を避けるため）。実際に鳴った記録は
-        # 下の「通知ログ」欄で確認できる。
-        self.time_notify_listbox.delete(0, "end")
+        # 時報は目覚まし時計のように毎日鳴るため「済」は出さず、次に鳴るのが
+        # 今日か明日かを出す（実際に鳴った記録はログ欄で確認できる）。
+        rows = []
         for t in self.time_notifications:
-            self.time_notify_listbox.insert("end", f"{t['label']} に通知（毎日）")
+            when = "明日" if t.get("fired") else "今日"
+            rows.append((t["label"], "毎日", f"{when} {t['hour']:02d}:{t['minute']:02d}"))
+        _sync_tree(self.time_notify_tree, rows)
+        self.time_notify_count_label.configure(
+            text=f"全 {len(rows)} 件" if rows else "時報はありません")
 
     def _check_time_notifications(self, now):
         # 日付が変わったら、翌日また通知できるよう fired フラグをリセットする
@@ -2152,14 +1908,17 @@ class Stopwatch:
             self._refresh_time_notify_list()
 
     def _log(self, message):
-        """操作履歴をログ欄の先頭に追記する。
-        際限なく増え続けないよう、直近の件数のみ保持する。"""
+        """操作履歴をログ欄の先頭に追記する（直近 LOG_MAX_ENTRIES 件だけ残す）。
+        追加は緑、通知は黄色の文字にする。"""
         now = datetime.datetime.now()
         entry = f"[{now.strftime('%Y-%m-%d %H:%M:%S')}]  {message}"
-        self.time_notify_log_listbox.insert(0, entry)
-        max_entries = 200
-        if self.time_notify_log_listbox.size() > max_entries:
-            self.time_notify_log_listbox.delete(max_entries, "end")
+        self.log_listbox.insert(0, entry)
+        if message.startswith("🔔"):
+            self.log_listbox.itemconfig(0, fg=LOG_YELLOW)
+        elif message.startswith(("＋", "☆")):
+            self.log_listbox.itemconfig(0, fg=LOG_GREEN)
+        if self.log_listbox.size() > LOG_MAX_ENTRIES:
+            self.log_listbox.delete(LOG_MAX_ENTRIES, "end")
 
     # ── 通知ポップアップ（アラーム／時報 共通） ──
     def _notify_popup(self, message):
@@ -2179,52 +1938,23 @@ class Stopwatch:
     def _show_toast(self, message):
         """画面右下に積み上げ表示される、非モーダルの通知ウィンドウ。
         grab_set を行わないため、表示中もアプリの操作や他の処理を継続できる。"""
+        surface = pick(SURFACE)
         win = tk.Toplevel(self.root)
         win.overrideredirect(True)
         win.attributes("-topmost", True)
-        win.configure(bg="#0f172a", highlightthickness=3, highlightbackground="#8b5cf6")
+        win.configure(bg=TOAST_ACCENT, padx=3, pady=3)
 
-        frame = tk.Frame(win, bg="#0f172a", padx=28, pady=22)
+        frame = tk.Frame(win, bg=surface, padx=28, pady=20)
         frame.pack()
-
-        title_label = tk.Label(
-            frame,
-            text=APP_TITLE,
-            font=("Helvetica", 13, "bold"),
-            fg="#8b5cf6",
-            bg="#0f172a",
-            anchor="w",
-        )
-        title_label.pack(fill="x", pady=(0, 10))
-
-        msg_label = tk.Label(
-            frame,
-            text=message,
-            font=("Helvetica", 20, "bold"),
-            fg="#e2e8f0",
-            bg="#0f172a",
-            wraplength=380,
-            justify="left",
-            anchor="w",
-        )
-        msg_label.pack(fill="x", pady=(0, 20))
-
-        ok_btn = tk.Button(
-            frame,
-            text="OK",
-            font=("Helvetica", 14, "bold"),
-            bg="#8b5cf6",
-            fg="#ffffff",
-            activebackground="#7c3aed",
-            activeforeground="#ffffff",
-            bd=0,
-            relief="flat",
-            cursor="hand2",
-            width=10,
-            pady=6,
-            command=lambda: self._close_toast(win),
-        )
-        ok_btn.pack(anchor="e")
+        tk.Label(frame, text=f"🔔 {APP_TITLE}", font=(UI_FONT, 11, "bold"),
+                 fg=pick(MUTED), bg=surface, anchor="w").pack(fill="x", pady=(0, 8))
+        tk.Label(frame, text=message, font=(UI_FONT, 20, "bold"), fg=pick(TEXT), bg=surface,
+                 wraplength=int(380 * ui_scale(self.root)), justify="left",
+                 anchor="w").pack(fill="x", pady=(0, 18))
+        tk.Button(frame, text="OK", font=(UI_FONT, 13, "bold"), bg=TOAST_ACCENT, fg="#ffffff",
+                  activebackground="#144870", activeforeground="#ffffff", bd=0, relief="flat",
+                  cursor="hand2", width=10, pady=4,
+                  command=lambda: self._close_toast(win)).pack(anchor="e")
 
         win.bind("<Escape>", lambda e: self._close_toast(win))
         win.protocol("WM_DELETE_WINDOW", lambda: self._close_toast(win))
@@ -2232,7 +1962,7 @@ class Stopwatch:
         self._popup_windows.append(win)
         self._position_toast(win)
         # 閉じ忘れ対策として、一定時間後に自動で閉じる
-        win.after(60000, lambda: self._close_toast(win) if win.winfo_exists() else None)
+        win.after(TOAST_AUTO_CLOSE_MS, lambda: self._close_toast(win) if win.winfo_exists() else None)
 
     def _position_toast(self, win):
         """本体ウィンドウがあるモニターの右下、既存の通知と重ならない位置に
@@ -2274,18 +2004,18 @@ class Stopwatch:
         if not self.running:
             self.running = True
             self.start_time = time.perf_counter() - self.elapsed
-            self.start_btn.config(text="⏸ 停止", bg="#ef4444", activebackground="#dc2626")
+            self.start_btn.configure(text="⏸ 停止", fg_color=RED, hover_color=RED_HOVER)
             self._log("▶ ストップウォッチを開始しました")
             self._tick()
         else:
             self.running = False
-            self.start_btn.config(text="▶ 再開", bg="#22c55e", activebackground="#16a34a")
+            self.start_btn.configure(text="▶ 再開", fg_color=GREEN, hover_color=GREEN_HOVER)
             self._log(f"⏸ ストップウォッチを停止しました（経過 {self._fmt(self.elapsed)}）")
 
     def _tick(self):
         if self.running:
             self.elapsed = time.perf_counter() - self.start_time
-            self.time_var.set(self._fmt(self.elapsed))
+            self.time_label.configure(text=self._fmt(self.elapsed))
             self.root.after(10, self._tick)
 
     # ── 現在時刻表示・設定時刻での音声通知 ──
@@ -2304,8 +2034,12 @@ class Stopwatch:
 
     def _update_clock(self):
         now = datetime.datetime.now()
-        self.clock_var.set(self._fmt_clock_text(now.strftime("%H:%M:%S")))
-        self.date_var.set(self._fmt_date_text(now))
+        self.clock_label.configure(text=self._fmt_clock_text(now.strftime("%H:%M:%S")))
+        self.date_label.configure(text=self._fmt_date_text(now))
+        if now.minute != self._last_list_minute:
+            # 時報一覧の「次の通知（今日／明日）」を1分ごとに更新する
+            self._last_list_minute = now.minute
+            self._refresh_time_notify_list()
         self._check_time_notifications(now)
         # アラームはストップウォッチの開始・停止状態に関係なく独立して動作する
         # ため、常時動いているこのループ側でチェックする（_tick は停止中は
@@ -2316,8 +2050,8 @@ class Stopwatch:
     def reset(self):
         self.running = False
         self.elapsed = 0
-        self.time_var.set("00:00.00")
-        self.start_btn.config(text="▶ 開始", bg="#22c55e", activebackground="#16a34a")
+        self.time_label.configure(text="00:00.00")
+        self.start_btn.configure(text="▶ 開始", fg_color=GREEN, hover_color=GREEN_HOVER)
         self._log("↺ ストップウォッチをリセットしました")
         # アラームはストップウォッチの経過時間とは独立したタイマーなので、
         # ストップウォッチをリセットしてもアラーム自体はリセットしない。
@@ -2332,10 +2066,8 @@ class Stopwatch:
 
 if __name__ == "__main__":
     _start_minimized = "--minimized" in sys.argv
-    root = tk.Tk()
-    if os.path.exists(ICO_PATH):
-        root.iconbitmap(default=ICO_PATH)
-        # 起動直後にPythonの既定アイコンへ戻ってしまう不具合を防ぐため再適用する
-        root.after(0, lambda: root.iconbitmap(default=ICO_PATH))
+    ctk.set_appearance_mode("System")
+    ctk.set_default_color_theme("blue")
+    root = ctk.CTk()
     app = Stopwatch(root, start_minimized=_start_minimized)
     root.mainloop()
