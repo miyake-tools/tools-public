@@ -7,10 +7,20 @@ Windows で使う、自作の小さなツール集です（Python / tkinter・�
 1. 右上の緑の［Code］→［Download ZIP］でダウンロードし、ZIP を展開します。
 2. Python のツール（`.pyw` / `.py`）は、Windows に Python 3 を入れてから、ファイルをダブルクリックして起動します。
    足りない部品があるときは、エラーに出た名前を `pip install 名前` で入れます。
-   ClipHistory と Set_Artist_Folder には exe も入れています。こちらは Python を入れなくても、ダブルクリックで動きます。
-   初めて起動するときに「Windows によって PC が保護されました」と出たら、［詳細情報］→［実行］を押します。
-   - `Set_Artist_Folder.exe` は、起動するとすぐ、同じフォルダにあるすべての mp3 に「参加アーティスト」のタグを書き込みます（すでに入っているものはそのまま）。mp3 のあるフォルダに置いてから起動します。
 3. バッチ（`.bat`）は、ダブルクリックで動きます。
+
+### exe（Python を入れずに使う）
+
+Python のツールは、exe も用意しています。Python を入れなくても、ダブルクリックで動きます。
+
+1. 右側の［Releases］（または https://github.com/miyake-tools/tools-public/releases/latest ）を開きます。
+2. ［Assets］の中から、使いたいツールの exe（`Finder.exe` など）を押してダウンロードします。
+3. exe を好きなフォルダに置いて、ダブルクリックで起動します。設定ファイルは、exe と同じフォルダに作られます。
+
+- 初めて起動するときに「Windows によって PC が保護されました」と出たら、［詳細情報］→［実行］を押します。
+- 起動に数秒かかることがあります（中身を一時フォルダに展開してから動くため）。
+- exe は、ライブラリを自分で入れたり更新したりしません。VideoDownload の yt-dlp は exe を作った日の版のままなので、動画サイトの変更で落とせなくなったら、新しい exe を取り直します。
+- `Set_Artist_Folder.exe` は、起動するとすぐ、同じフォルダにあるすべての mp3 に「参加アーティスト」のタグを書き込みます（すでに入っているものはそのまま）。mp3 のあるフォルダに置いてから起動します。
 
 ### 1 つのツールだけ取るとき
 
@@ -31,9 +41,12 @@ Windows で使う、自作の小さなツール集です（Python / tkinter・�
 
 MIT License（[LICENSE](LICENSE)）
 
-exe には、ほかの人が作ったライブラリが入っています。それぞれのライセンスに従います。
+Releases の exe には、ほかの人が作ったライブラリと Python 本体が入っています。それぞれのライセンスに従います。主なもの：
 
+- `Open_PDF.exe`：[PyMuPDF](https://github.com/pymupdf/PyMuPDF)（AGPL-3.0）
 - `Set_Artist_Folder.exe`：[mutagen](https://github.com/quodlibet/mutagen)（GPL-2.0-or-later）
-- `ClipHistory.exe`：[pystray](https://github.com/moses-palmer/pystray)（LGPL-3.0）、Pillow、customtkinter、keyboard、pywin32、Python 本体など
+- ffmpeg 入りの exe（`mp3editor.exe`、`mp3maker.exe`、`MotionX.exe`、`VideoEditor.exe`、`VideoDownload.exe`）：[FFmpeg](https://ffmpeg.org/legal.html)（LGPL / GPL）
+- トレイに常駐する exe：[pystray](https://github.com/moses-palmer/pystray)（LGPL-3.0）
+- そのほか Pillow、customtkinter、pywin32、numpy など
 
-exe の元のコードは、同じフォルダの `.py` / `.pyw` です。
+exe の元のコードは、このリポジトリの同じ名前のフォルダにある `.py` / `.pyw` です。exe は PyInstaller で作っています。

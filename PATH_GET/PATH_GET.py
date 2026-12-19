@@ -1,3 +1,7 @@
+"""
+PATH_GET  v1.0.1  2026/12/19_10:06:19
+  - exe化（PyInstaller）に対応した（exe のときは exe のフォルダに PATH_GET.txt を書く）。
+"""
 import tkinter as tk
 from tkinter import ttk, messagebox
 import sys
@@ -13,7 +17,7 @@ class PathGetApp:
         self.root.configure(bg="#2b2b2b")
 
         # スクリプト自身のディレクトリ
-        self.script_dir = os.path.dirname(os.path.abspath(__file__))
+        self.script_dir = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
         self.output_path = os.path.join(self.script_dir, "PATH_GET.txt")
 
         self._build_ui()
