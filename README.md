@@ -38,6 +38,7 @@ Python のツールは、exe も用意しています。Python を入れなく�
 - Python のツール：BarcodeMaker、BarcodeReader、Calendar、ClipHistory、DBcnv、Finder、FolderSync、FolderZip、icoMaker、KabuChk、Launcher、MotionX、mp3editor、mp3maker、myPaint、NewerCopy、Open_PDF、PcSoundRec、pdf_converter、Pic2Video、PicLite、PicOne、PromptMaker、py2exe、Rename、Set_Artist_Folder、Sinjuku、TaskManager、TaskSchd、TODAY、VideoDownload、VideoEditor、VideoMerger、Watch、YafuokuChk
 - バッチ・PowerShell：CLAUDE_MOBILE、GitHubSync、PATH_COPY、PATH_GET、Reset_vdh_Chrome、Reset_vdh_Edge、Reset_vdh_FireFox、ゴミ箱を空にする、アイコンキャッシュを削除
 - 表（Excel）：和暦西暦早見表（1926〜2026年の西暦・和暦・干支・今年の年齢）
+- Excel アドイン：takatuki（`takatuki.xlam`。Excel の［オプション］→［アドイン］で登録して使う）
 - Firefox のアドイン：FireFox_*（`-dist` のフォルダは配布用の .xpi。FireFox_addon-installer は署名用のスクリプト）
 
 ## ライセンス
