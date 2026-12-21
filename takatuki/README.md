@@ -12,6 +12,10 @@ Excel アドインです。［ファイル］→［オプション］→［ア�
 | `3_tab/` | takatukiタブを作った版 |
 | `tab_howto/` | takatukiタブの作り方 |
 | `takatuki.xlam`（この階層） | 2秒遅らせた版と同じ |
+| `takatuki_AddIn_Installer.xlsm` | インストーラー（配信フォルダの takatuki.xlam をコピーして登録する） |
+
+インストーラーは、`D:\TOOLS\takatuki_AddIn_Installer\配信` にある `takatuki.xlam` を使います。
+ほかの場所に置くときは、VBA の `SRC_FOL` を直してください。
 
 ダウンロードは、ファイルを開いて右上の［Download raw file］（↓のボタン）を押します。
 ダウンロードしたら、ファイルを右クリック →［プロパティ］→［許可する］にチェックを入れてから登録してください。
