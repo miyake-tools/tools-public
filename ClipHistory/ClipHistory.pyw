@@ -1,4 +1,13 @@
 """
+ClipHistory  v2.0.6  2026/12/21_22:52:13
+  - ポップアップが2つ同時に開く（2重起動したように見える）ことがあったのを直した。
+    ホットキーが「ctrl+ctrl」のとき、ホットキーと「Ctrl2回押し」の2つの仕組みが同時に
+    反応して「ポップアップを出して」が2回届く。Launcher などから2つ目を起動したときも、
+    起動中のほうへ Ctrl を2回送るので同じことが起きる。customtkinter は画面を作る途中で
+    溜まった処理を先に動かすため、1つ目を作っている最中に2つ目も作り始めていた。
+    → 処理待ちの依頼があるときは後から来た依頼をまとめて1回にし（_request_show_popup）、
+      作っている最中にもう一度呼ばれても2つ目は作らないようにした（ClipboardPopup.show）。
+
 ClipHistory  v2.0.5  2026/12/20_07:13:41
   - タイトルバーの ✕ を押しても GUI が閉じないことがあったのを直した。
     ⏻完全終了・🔁再起動・🗑履歴をすべて削除・🖼画像のみ削除の確認や、スタートアップ
@@ -71,6 +80,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 
 # pythonw.exe で実行した場合、sys.stdout / sys.stderr が None になり、
 # print() がそのままだとクラッシュするため、出力先をダミーに差し替える。
@@ -578,6 +588,8 @@ class App:
         )
 
         self._foreground_hwnd = None
+        self._show_lock = threading.Lock()
+        self._show_pending = False
         self._hotkey_handler = None
         self._double_tap_hook = None
         self._hotkey_mode = None
@@ -954,7 +966,19 @@ class App:
         # （チェックは監視スレッド側で行われ、完了すると _on_clipboard_change
         # 　経由で表示中の一覧にも反映される。ポップアップの表示は待たされない）
         self._poll_browser_now()
-        self.root.after(0, self.popup.show)
+        # ホットキー「ctrl+ctrl」と「Ctrl2回押し」の2つのフックが同時に反応するなど、
+        # 依頼が重なって届くことがある。まだ処理していない依頼があれば、まとめて1回にする
+        # （2回分 show が走るとポップアップが2つできていた。v2.0.6）
+        with self._show_lock:
+            if self._show_pending:
+                return
+            self._show_pending = True
+        self.root.after(0, self._do_show_popup)
+
+    def _do_show_popup(self):
+        with self._show_lock:
+            self._show_pending = False
+        self.popup.show()
 
     def _poll_browser_now(self):
         """

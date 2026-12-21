@@ -643,6 +643,7 @@ class ClipboardPopup:
         self.app_name = app_name
 
         self.win = None
+        self._building = False
         self.tabview = None
         self.search_var = None
         self.list_all = None
@@ -686,7 +687,17 @@ class ClipboardPopup:
             # 確認ダイアログの返事待ちなら、ポップアップの裏に隠さずそちらを前に出す
             self.win.after(50, lift_open_modals)
             return
+        if self._building:
+            # 作っている途中（CTkToplevel は作る途中で溜まった処理を先に動かすため、
+            # ここへもう一度入ってくることがある）。2つ目を作らない（v2.0.6）
+            return
+        self._building = True
+        try:
+            self._build_popup()
+        finally:
+            self._building = False
 
+    def _build_popup(self):
         self.colors = palette()
         self.win = ctk.CTkToplevel(self.root)
         self.win.attributes("-topmost", True)
