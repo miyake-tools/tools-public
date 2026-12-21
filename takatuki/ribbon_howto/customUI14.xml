@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- 2026/12/21 追加：takatuki 専用のタブ。ボタンを押すと MD_1 の RIBBON_CLICK が、tag に書いたマクロを動かす -->
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui">
+  <ribbon>
+    <tabs>
+      <tab id="TAKATUKI_TAB" label="takatuki">
+        <group id="GRP_SHEET" label="シート">
+          <button id="B_MWF" label="月水金シート作成" tag="COPY_DAY_SHEETS_MON_WED_FRI" onAction="RIBBON_CLICK"/>
+          <button id="B_WEEKDAY" label="曜日指定シート作成" tag="COPY_WEEKDAY_SHEETS" onAction="RIBBON_CLICK"/>
+          <menu id="M_RENAME" label="シート名を変更">
+            <button id="B_REN8" label="yyyymmddに変更" tag="RENAME_SHEETS_YYYYMMDD" onAction="RIBBON_CLICK"/>
+            <button id="B_REN6" label="yymmddに変更" tag="RENAME_SHEETS_YYMMDD" onAction="RIBBON_CLICK"/>
+          </menu>
+          <button id="B_COPY_RIGHT" label="シートを右にコピー" tag="COPY_SHEET_RIGHT" onAction="RIBBON_CLICK"/>
+          <button id="B_SORT_NUM" label="数字シート並べ替え" tag="SORT_NUM_SHEETS" onAction="RIBBON_CLICK"/>
+          <button id="B_SUM" label="集計シート作成" tag="MAKE_SUM_SHEET" onAction="RIBBON_CLICK"/>
+          <button id="B_KUSHI" label="串刺し集計" tag="KUSHI_SUM" onAction="RIBBON_CLICK"/>
+        </group>
+        <group id="GRP_BOOK" label="ブック">
+          <button id="B_SHARE_ON" label="ブック共有ON" tag="SHARE_ON" onAction="RIBBON_CLICK"/>
+          <button id="B_SHARE_OFF" label="ブック共有OFF" tag="SHARE_OFF" onAction="RIBBON_CLICK"/>
+          <button id="B_SHARE_USERS" label="共有者一覧" tag="SHOW_SHARE_USERS" onAction="RIBBON_CLICK"/>
+          <button id="B_PREVIEW" label="印刷プレビュー" tag="PRINT_PREVIEW" onAction="RIBBON_CLICK"/>
+          <button id="B_OPEN_FOL" label="このファイルの場所を開く" tag="OPEN_BOOK_FOL" onAction="RIBBON_CLICK"/>
+          <button id="B_COPY_NAME" label="ブック名をコピー" tag="COPY_BOOK_NAME" onAction="RIBBON_CLICK"/>
+          <button id="B_COPY_PATH" label="ブックパスをコピー" tag="COPY_BOOK_PATH" onAction="RIBBON_CLICK"/>
+        </group>
+        <group id="GRP_PROTECT" label="保護">
+          <button id="B_PROTECT" label="関数が入ったセルを保護する" tag="PROTECT_FORMULAS" onAction="RIBBON_CLICK"/>
+          <button id="B_CHK_PROTECT" label="チェックに合わせて保護" tag="CHK_SYNC_PROTECT" onAction="RIBBON_CLICK"/>
+        </group>
+        <group id="GRP_FIND" label="検索・表示">
+          <button id="B_YOMI" label="よみで検索" tag="FIND_BY_YOMI" onAction="RIBBON_CLICK"/>
+          <button id="B_YOMI2" label="よみで検索 ver2" tag="FIND_BY_YOMI_V2" onAction="RIBBON_CLICK"/>
+          <button id="B_ROW_COLOR" label="行の色分け" tag="ROW_COLOR" onAction="RIBBON_CLICK"/>
+          <button id="B_FOCUS" label="フォーカスセル" tag="FOCUS_CELL" onAction="RIBBON_CLICK"/>
+          <button id="B_DATE" label="日付を入れる" imageMso="DateAndTimeInsert" tag="INPUT_DATE" onAction="RIBBON_CLICK"/>
+        </group>
+        <group id="GRP_DEV" label="開発者用">
+          <menu id="M_DEV" label="開発者用">
+            <button id="B_CHECK_CODE" label="コードの照合" tag="CHECK_CODE" onAction="RIBBON_CLICK"/>
+            <button id="B_CHECK_LINES" label="1行ずつ照合" tag="CHECK_LINES" onAction="RIBBON_CLICK"/>
+            <button id="B_ADIN_FOL" label="アドインフォルダを開く" tag="OPEN_ADIN_FOL" onAction="RIBBON_CLICK"/>
+          </menu>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>
