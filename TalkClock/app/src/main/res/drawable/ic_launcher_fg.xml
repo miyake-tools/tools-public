@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- アプリアイコン：白い時計と、話している吹き出しの線 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M48,30a22,22 0,1 0,0.01 0z" />
+    <path android:strokeColor="#1F6AA5" android:strokeWidth="4"
+        android:strokeLineCap="round" android:pathData="M48,38V52L57,58" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4"
+        android:strokeLineCap="round" android:pathData="M76,42Q81,52 76,62" />
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4"
+        android:strokeLineCap="round" android:pathData="M83,36Q91,52 83,68" />
+</vector>

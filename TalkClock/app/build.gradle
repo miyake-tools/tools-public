@@ -1,0 +1,28 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "jp.tools.talkclock"
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "jp.tools.talkclock"
+        minSdk 29
+        targetSdk 35
+        versionCode 9
+        versionName "1.2.0"
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:1.7.0"
+    // appcompat が連れてくる古い kotlin-stdlib-jdk7/jdk8 と新しい kotlin-stdlib の重複をそろえる
+    implementation platform("org.jetbrains.kotlin:kotlin-bom:1.8.22")
+    testImplementation "junit:junit:4.13.2"
+}

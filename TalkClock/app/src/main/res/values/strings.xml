@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TalkClock</string>
+    <string name="channel_name">時報・アラーム</string>
+    <string name="tab_chime">🔔 時報</string>
+    <string name="tab_alarm">⏰ アラーム</string>
+    <string name="add_chime">＋ 時報を追加</string>
+    <string name="alarm_quick">今から〜後に知らせる</string>
+    <string name="minutes_hint">分</string>
+    <string name="minutes_after">分後</string>
+    <string name="alarm_text_hint">読み上げる言葉（空なら「○分たちました」）</string>
+    <string name="set_alarm">⏰ アラームをセット</string>
+    <string name="test">▶ 試す</string>
+    <string name="no_chimes">時報はまだありません。\n下の「＋ 時報を追加」から登録してください。</string>
+    <string name="no_alarms">セット中のアラームはありません。</string>
+    <string name="chime_text_hint">読み上げる言葉（空なら「12時30分です」）</string>
+    <string name="days_title">鳴らす曜日</string>
+    <string name="save">保存</string>
+    <string name="cancel">キャンセル</string>
+    <string name="delete">削除</string>
+    <string name="listen">▶ 試しに聞く</string>
+    <string name="warn_tts">⚠ 日本語の読み上げが使えません。設定 → 一般管理 → 音声合成（テキスト読み上げ）で、日本語の音声を入れてください。鳴らすことと通知はできます。</string>
+    <string name="warn_notify">⚠ 通知が許可されていません。設定 → アプリ → TalkClock → 通知 を ON にしてください（読み上げ中の表示に使います）。</string>
+    <string name="warn_exact">⚠ 時刻ちょうどに鳴らす許可がありません。設定 → アプリ → TalkClock → 「アラームとリマインダー」を許可してください。</string>
+    <string name="test_text">テストです。トーククロックの読み上げです。</string>
+    <string name="bad_minutes">1〜1440 分の間で入れてください</string>
+    <string name="no_days">曜日を1つ以上選んでください</string>
+    <string name="tab_calendar">📅 予定</string>
+    <string name="cal_enable">カレンダーの予定を読み上げる</string>
+    <string name="cal_info">Google カレンダーの予定を、10分前と開始時刻に読み上げます。終日の予定（出勤・休み・祝日など）は、毎日下の時刻にまとめて読み上げます。予定ごとに右のスイッチで読み上げを OFF にできます。</string>
+    <string name="cal_allday_time">終日の予定を読む時刻</string>
+    <string name="cal_upcoming">これから24時間の予定</string>
+    <string name="cal_off">「カレンダーの予定を読み上げる」を ON にすると、ここに予定が出ます。</string>
+    <string name="cal_muted">🔕 この予定は読み上げません</string>
+    <string name="cal_none">これから24時間に予定はありません。</string>
+    <string name="cal_denied">カレンダーの許可がないため、予定を読めません。設定 → アプリ → TalkClock → 権限 → カレンダー を許可してください。</string>
+    <string name="silent">🔇 サイレント（このアプリだけ）</string>
+    <string name="warn_silent">🔇 サイレント中：時報・アラーム・予定は読み上げず、通知だけ出します。</string>
+</resources>

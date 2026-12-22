@@ -1,6 +1,6 @@
 # tools-public
 
-Windows で使う、自作の小さなツール集です（Python / tkinter・バッチ・PowerShell・Firefox アドイン）。
+Windows で使う、自作の小さなツール集です（Python / tkinter・バッチ・PowerShell・Firefox アドイン）。Android のアプリ（TalkClock）も入っています。
 
 ## 使い方
 
@@ -36,10 +36,29 @@ Python のツールは、exe も用意しています。Python を入れなく�
 ツールごとに 1 つのフォルダです。各ツールの説明と変更の履歴は、ファイルの先頭に書いてあります。
 
 - Python のツール：BarcodeMaker、BarcodeReader、Calendar、ClipHistory、DBcnv、Finder、FolderSync、FolderZip、icoMaker、KabuChk、Launcher、MotionX、mp3editor、mp3maker、myPaint、NewerCopy、Open_PDF、PcSoundRec、pdf_converter、Pic2Video、PicLite、PicOne、PromptMaker、py2exe、Rename、Set_Artist_Folder、Sinjuku、TaskManager、TaskSchd、TODAY、VideoDownload、VideoEditor、VideoMerger、Watch、YafuokuChk
+- Android のアプリ：TalkClock（時報・アラーム・Google カレンダーの予定を声で読み上げる。下の「Android のアプリ」を参照）
 - バッチ・PowerShell：CLAUDE_MOBILE、GitHubSync、PATH_COPY、PATH_GET、Reset_vdh_Chrome、Reset_vdh_Edge、Reset_vdh_FireFox、ゴミ箱を空にする、アイコンキャッシュを削除
 - 表（Excel）：和暦西暦早見表（1926〜2026年の西暦・和暦・干支・今年の年齢）
 - Excel アドイン：takatuki（`takatuki.xlam`。Excel の［オプション］→［アドイン］で登録して使う）
 - Firefox のアドイン：FireFox_*（`-dist` のフォルダは配布用の .xpi。FireFox_addon-installer は署名用のスクリプト）
+
+## Android のアプリ（TalkClock）
+
+時報・アラーム・Google カレンダーの予定を、日本語の声で読み上げるアプリです（Android 10 以降）。
+
+- 時報：決めた時刻・曜日に読み上げます。
+- アラーム：3分〜1時間後などに知らせます。残り時間を秒まで表示します。
+- 予定：カレンダーの予定を 10分前と開始時刻に、終日の予定は毎日決めた時刻にまとめて読み上げます。予定ごとに読み上げの ON/OFF を切り替えられます。
+- サイレント：このアプリだけ音を出さず、通知だけにします（スマホの設定は変えません）。
+- ネットにはつなぎません。カレンダーは読むだけで、外へは送りません。
+
+入れ方：
+
+1. ［Releases］の［Assets］から `TalkClock.apk` をスマホにダウンロードします。
+2. ダウンロードした `TalkClock.apk` を開き、「提供元不明のアプリ」のインストールを許可してから入れます。
+   Galaxy で「自動ブロッカー」が ON のときは入れられないので、入れる間だけ OFF にします（入れたら ON に戻します）。
+
+`TalkClock.apk` はテスト用の署名（debug 署名）です。コードから作るときは、Android SDK と JDK 17 を用意して、`TalkClock` フォルダで `gradle assembleDebug` を実行します。
 
 ## ライセンス
 
