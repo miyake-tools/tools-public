@@ -10,6 +10,7 @@ Excel アドインです。［ファイル］→［オプション］→［ア�
 | `1_org/` | org版（修正前） |
 | `2_delay/` | 2秒遅らせた版（takatukiタブ付き・いちばん新しい） |
 | `3_tab/` | takatukiタブを作った版 |
+| `4_delay_notab/` | 2秒遅らせた版（タブなし） |
 | `tab_howto/` | takatukiタブの作り方 |
 | `takatuki.xlam`（この階層） | 2秒遅らせた版と同じ |
 | `takatuki_AddIn_Installer.xlsm` | インストーラー（配信フォルダの takatuki.xlam をコピーして登録する） |
