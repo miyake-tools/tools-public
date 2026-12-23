@@ -3,6 +3,7 @@ package jp.tools.talkclock;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -12,7 +13,7 @@ import java.util.TreeMap;
 
 /**
  * カレンダーの予定から「いつ・何を読み上げるか」を決める（Android に頼らない計算だけ）。
- * 時刻のある予定は 10分前 と 開始時刻 の2回。終日の予定は毎日決まった時刻にまとめて1回。
+ * 時刻のある予定は 10分前 と 開始時刻 の2回（予定ごとに「開始時刻だけ」にもできる）。終日の予定は毎日決まった時刻にまとめて1回。
  */
 final class CalendarPlan {
     static final long PRE_MS = 10 * 60_000L;
@@ -38,6 +39,28 @@ final class CalendarPlan {
     /** 名札「予定の番号@開始時刻」。同じ繰り返し予定でも日ごとに別になる。 */
     static String key(long eventId, long begin) {
         return eventId + "@" + begin;
+    }
+
+    /**
+     * 名札から「予定の番号」だけを取り出す（1234@1700000000000 → 1234）。
+     * 前の版で「開始時刻だけ」を予定の番号で覚えていたので、その記録を読むのに使う。
+     */
+    static String seriesKey(String key) {
+        int at = key.indexOf('@');
+        return at < 0 ? key : key.substring(0, at);
+    }
+
+    /**
+     * 「開始時刻だけ」を覚える名札。同じ名前の予定は全部同じにする
+     * （昼休憩のように、月ごとに別の繰り返し予定として登録されていても揃うように）。
+     */
+    static String titleKey(Event e) {
+        return "t:" + e.title;
+    }
+
+    /** この予定を「開始時刻だけ」読むか（名前で覚えたもの、前の版で番号で覚えたもの）。 */
+    static boolean isStartOnly(Event e, Set<String> startOnly) {
+        return startOnly.contains(titleKey(e)) || startOnly.contains(seriesKey(e.key));
     }
 
     /** 名札から開始時刻を取り出す（古い記録の掃除用）。読めなければ -1。 */
@@ -77,9 +100,15 @@ final class CalendarPlan {
 
     /** after より後で、いちばん早い読み上げ時刻。なければ -1。 */
     static long nextTrigger(List<Event> events, long after) {
+        return nextTrigger(events, after, new HashSet<>());
+    }
+
+    /** startOnly に名前（titleKey）がある予定は、開始時刻だけを数える。 */
+    static long nextTrigger(List<Event> events, long after, Set<String> startOnly) {
         long best = -1;
         for (Event e : events) {
-            for (long t : new long[]{e.begin - PRE_MS, e.begin}) {
+            long[] times = isStartOnly(e, startOnly) ? new long[]{e.begin} : new long[]{e.begin - PRE_MS, e.begin};
+            for (long t : times) {
                 if (t > after && (best < 0 || t < best)) {
                     best = t;
                 }
@@ -93,10 +122,17 @@ final class CalendarPlan {
      * 同じ時刻に始まる予定は「会議、打ち合わせ」のように1回にまとめる。
      */
     static List<Announcement> due(List<Event> events, long from, long to, TimeZone tz) {
+        return due(events, from, to, tz, new HashSet<>());
+    }
+
+    /** startOnly に名前（titleKey）がある予定は、10分前を読まない（開始時刻だけ）。 */
+    static List<Announcement> due(List<Event> events, long from, long to, TimeZone tz, Set<String> startOnly) {
         // キー：読み上げ時刻×2 (+1 なら開始時刻、+0 なら10分前) … 同じ時刻なら10分前の方を先に
         Map<Long, List<Event>> groups = new TreeMap<>();
         for (Event e : events) {
-            addIfDue(groups, e, e.begin - PRE_MS, 0, from, to);
+            if (!isStartOnly(e, startOnly)) {
+                addIfDue(groups, e, e.begin - PRE_MS, 0, from, to);
+            }
             addIfDue(groups, e, e.begin, 1, from, to);
         }
         List<Announcement> out = new ArrayList<>();
@@ -107,13 +143,23 @@ final class CalendarPlan {
             String clock = clockText(list.get(0).begin, tz);
             String hhmm = hhmm(list.get(0).begin, tz);
             if (atStart) {
-                out.add(new Announcement("📅 " + hhmm + " " + titles, clock + "、" + titles + "の時間です"));
+                out.add(atStart(titles, clock, hhmm));
             } else {
                 out.add(new Announcement("📅 10分前 " + hhmm + " " + titles,
                         "10分後、" + clock + "から、" + titles + "です"));
             }
         }
         return Collections.unmodifiableList(out);
+    }
+
+    /** 開始時刻の読み上げ「14時、会議の時間です」。 */
+    private static Announcement atStart(String titles, String clock, String hhmm) {
+        return new Announcement("📅 " + hhmm + " " + titles, clock + "、" + titles + "の時間です");
+    }
+
+    /** 予定1件を開始時刻に読む言葉（「▶ 試す」で聞くため）。 */
+    static Announcement startAnnouncement(Event e, TimeZone tz) {
+        return atStart(e.title, clockText(e.begin, tz), hhmm(e.begin, tz));
     }
 
     private static void addIfDue(Map<Long, List<Event>> groups, Event e, long t, int kind,
@@ -135,6 +181,11 @@ final class CalendarPlan {
         }
         String joined = String.join("、", clean);
         return new Announcement("📅 今日の終日の予定", "今日の終日の予定です。" + joined);
+    }
+
+    /** 一覧に出す最後の日（来月の末日）。12/23 → 1/31。 */
+    static java.time.LocalDate endOfNextMonth(java.time.LocalDate today) {
+        return today.plusMonths(1).withDayOfMonth(1).plusMonths(1).minusDays(1);
     }
 
     /** after より後で、最初に来る「毎日 hour:minute」の時刻。 */

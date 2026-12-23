@@ -26,6 +26,10 @@ final class Store {
     private static final String KEY_CAL_LAST = "calendar_last";
     private static final String KEY_ALLDAY_MINUTE = "allday_minute";
     private static final String KEY_CAL_MUTED = "calendar_muted";
+    /** 古い形（1回ずつ）の「開始時刻だけ」。読み込むとき予定の番号の形に移す */
+    private static final String KEY_CAL_START_ONLY_OLD = "calendar_start_only";
+    /** 「開始時刻だけ」にした予定の名前（t:昼休憩）。前の版の予定の番号も混ざっていることがある */
+    private static final String KEY_CAL_START_ONLY = "calendar_start_only_series";
     private static final long MUTED_KEEP_MS = 3 * 24 * 3_600_000L;
     /** 終日の予定を読む時刻（0時からの分）。最初は 7:00 */
     static final int DEFAULT_ALLDAY_MINUTE = 7 * 60;
@@ -200,24 +204,61 @@ final class Store {
 
     /** 読み上げ OFF にした予定の名札の集まり（新しい集合を返す） */
     static synchronized Set<String> calendarMuted(Context ctx) {
-        return Collections.unmodifiableSet(new HashSet<>(prefs(ctx).getStringSet(KEY_CAL_MUTED, new HashSet<>())));
+        return keySet(ctx, KEY_CAL_MUTED);
     }
 
     /** 予定1件の読み上げ ON/OFF を記録する。ついでに3日以上前の古い記録は捨てる。 */
     static synchronized void setCalendarSpeak(Context ctx, String key, boolean speak) {
+        putKey(ctx, KEY_CAL_MUTED, key, !speak);
+    }
+
+    /**
+     * 「開始時刻だけ読む（10分前は読まない）」にした予定の名前の集まり（新しい集合を返す）。
+     * 同じ名前の予定は、1回を切り替えると全部が同じになる。
+     */
+    static synchronized Set<String> calendarStartOnly(Context ctx) {
+        Set<String> old = prefs(ctx).getStringSet(KEY_CAL_START_ONLY_OLD, null);
+        if (old != null) {  // 1回ずつの古い記録を、予定の番号の形に直して移す（1度だけ）
+            Set<String> next = new HashSet<>(keySet(ctx, KEY_CAL_START_ONLY));
+            for (String k : old) {
+                next.add(CalendarPlan.seriesKey(k));
+            }
+            prefs(ctx).edit().putStringSet(KEY_CAL_START_ONLY, next).remove(KEY_CAL_START_ONLY_OLD).commit();
+        }
+        return keySet(ctx, KEY_CAL_START_ONLY);
+    }
+
+    /** 同じ名前の予定を全部「開始時刻だけ」にするかを記録する。最初はどの予定も 10分前と開始時刻の2回。 */
+    static synchronized void setCalendarStartOnly(Context ctx, CalendarPlan.Event e, boolean startOnly) {
+        Set<String> next = new HashSet<>(calendarStartOnly(ctx));
+        next.remove(CalendarPlan.seriesKey(e.key));  // 前の版の番号の記録は、名前の記録に置き換える
+        if (startOnly) {
+            next.add(CalendarPlan.titleKey(e));
+        } else {
+            next.remove(CalendarPlan.titleKey(e));
+        }
+        prefs(ctx).edit().putStringSet(KEY_CAL_START_ONLY, next).commit();
+    }
+
+    private static Set<String> keySet(Context ctx, String prefKey) {
+        return Collections.unmodifiableSet(new HashSet<>(prefs(ctx).getStringSet(prefKey, new HashSet<>())));
+    }
+
+    /** 名札の集まりに key を入れる／抜く。ついでに3日以上前の古い記録は捨てる。 */
+    private static void putKey(Context ctx, String prefKey, String key, boolean add) {
         long old = System.currentTimeMillis() - MUTED_KEEP_MS;
         Set<String> next = new HashSet<>();
-        for (String k : calendarMuted(ctx)) {
+        for (String k : keySet(ctx, prefKey)) {
             if (CalendarPlan.beginOfKey(k) >= old) {
                 next.add(k);
             }
         }
-        if (speak) {
-            next.remove(key);
-        } else {
+        if (add) {
             next.add(key);
+        } else {
+            next.remove(key);
         }
-        prefs(ctx).edit().putStringSet(KEY_CAL_MUTED, next).commit();
+        prefs(ctx).edit().putStringSet(prefKey, next).commit();
     }
 
     static int allDayMinute(Context ctx) {

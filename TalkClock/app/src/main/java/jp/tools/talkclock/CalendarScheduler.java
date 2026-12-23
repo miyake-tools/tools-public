@@ -54,7 +54,8 @@ final class CalendarScheduler {
         long last = Math.max(Store.calendarLast(ctx), now - LATE_GRACE_MS);
         TimeZone tz = TimeZone.getDefault();
 
-        long speakAt = CalendarPlan.nextTrigger(speakable(ctx, last, now + LOOKAHEAD_MS), last);
+        long speakAt = CalendarPlan.nextTrigger(speakable(ctx, last, now + LOOKAHEAD_MS), last,
+                Store.calendarStartOnly(ctx));
         int dayMin = Store.allDayMinute(ctx);
         long daily = CalendarPlan.nextDaily(last, dayMin / 60, dayMin % 60, tz);
         if (speakAt < 0 || daily < speakAt) {
@@ -85,7 +86,7 @@ final class CalendarScheduler {
                 }
             }
             List<CalendarPlan.Event> events = speakable(ctx, from, to + CalendarPlan.PRE_MS + EARLY_MS);
-            for (CalendarPlan.Announcement a : CalendarPlan.due(events, from, to, tz)) {
+            for (CalendarPlan.Announcement a : CalendarPlan.due(events, from, to, tz, Store.calendarStartOnly(ctx))) {
                 SpeakService.announce(ctx, a.title, a.text);
             }
             Store.setCalendarLast(ctx, to);

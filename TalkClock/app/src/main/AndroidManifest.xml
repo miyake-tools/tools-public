@@ -21,6 +21,8 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- 「カレンダー」ボタンに Google カレンダーのアイコンを出すため -->
+        <package android:name="com.google.android.calendar" />
     </queries>
 
     <application

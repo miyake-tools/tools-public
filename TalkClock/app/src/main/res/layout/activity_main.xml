@@ -162,23 +162,33 @@
         android:orientation="vertical"
         android:visibility="gone">
 
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/cal_enabled"
+        <!-- 説明文は「？」を押したときだけ出す（予定の一覧を広く見せるため） -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="48dp"
-            android:text="@string/cal_enable"
-            android:textColor="@color/text"
-            android:textSize="18sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            style="@style/Label"
-            android:layout_width="match_parent"
-            android:layout_marginTop="4dp"
-            android:text="@string/cal_info"
-            android:textColor="@color/muted"
-            android:textSize="14sp" />
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/cal_enabled"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/cal_enable"
+                android:textColor="@color/text"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/cal_help"
+                style="@style/SmallButton"
+                android:layout_marginStart="8dp"
+                android:contentDescription="@string/cal_help"
+                android:minWidth="48dp"
+                android:text="？"
+                android:textSize="18sp" />
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -200,11 +210,39 @@
                 android:textSize="18sp" />
         </LinearLayout>
 
-        <TextView
-            style="@style/Label"
-            android:layout_marginTop="10dp"
-            android:text="@string/cal_upcoming"
-            android:textStyle="bold" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/cal_upcoming"
+                style="@style/Label"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/cal_open"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:background="@drawable/btn_gcal"
+                android:drawablePadding="6dp"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="10dp"
+                android:paddingTop="0dp"
+                android:paddingEnd="12dp"
+                android:paddingBottom="0dp"
+                android:stateListAnimator="@null"
+                android:text="@string/cal_open"
+                android:textAllCaps="false"
+                android:textColor="#3C4043"
+                android:textSize="14sp" />
+        </LinearLayout>
 
         <ScrollView
             android:layout_width="match_parent"
@@ -227,8 +265,10 @@
         android:layout_marginTop="10dp"
         android:background="@drawable/card"
         android:gravity="center_vertical"
+        android:minHeight="52dp"
         android:orientation="horizontal"
-        android:padding="10dp">
+        android:paddingStart="14dp"
+        android:paddingEnd="6dp">
 
         <TextView
             android:id="@+id/volume_label"
@@ -242,9 +282,14 @@
             android:layout_weight="1"
             android:max="100" />
 
+        <!-- サイレント欄と同じ高さに収まる小さめのボタン -->
         <Button
             android:id="@+id/test_speak"
             style="@style/SmallButton"
+            android:layout_height="44dp"
+            android:minHeight="0dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="0dp"
             android:text="@string/test" />
     </LinearLayout>
 

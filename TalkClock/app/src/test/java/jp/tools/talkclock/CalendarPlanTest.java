@@ -127,4 +127,51 @@ public class CalendarPlanTest {
         assertEquals(at(10, 0), CalendarPlan.beginOfKey(CalendarPlan.key(3, at(10, 0))));
         assertEquals(-1, CalendarPlan.beginOfKey("broken"));
     }
+
+    @Test
+    public void startOnly_skipsTenMinutesBeforeForThatEventOnly() {
+        List<CalendarPlan.Event> ev = Arrays.asList(
+                new CalendarPlan.Event(at(14, 30), "会議", "1@a"),
+                new CalendarPlan.Event(at(16, 0), "歯医者", "2@b"));
+        java.util.Set<String> only = new HashSet<>(Collections.singletonList("1"));
+        assertEquals(at(14, 30), CalendarPlan.nextTrigger(ev, at(9, 0), only));
+        assertEquals(0, CalendarPlan.due(ev, at(14, 19), at(14, 20), JST, only).size());
+        assertEquals(1, CalendarPlan.due(ev, at(14, 29), at(14, 30), JST, only).size());
+        assertEquals(1, CalendarPlan.due(ev, at(15, 49), at(15, 50), JST, only).size());  // 歯医者は10分前も読む
+    }
+
+    @Test
+    public void startAnnouncement_isWhatIsSaidAtStart() {
+        CalendarPlan.Announcement a = CalendarPlan.startAnnouncement(new CalendarPlan.Event(at(7, 0), "燃やせるごみ"), JST);
+        assertEquals("7時、燃やせるごみの時間です", a.text);
+        assertEquals("📅 7:00 燃やせるごみ", a.title);
+    }
+
+    @Test
+    public void endOfNextMonth_isLastDayOfNextMonth() {
+        assertEquals(java.time.LocalDate.of(2027, 1, 31), CalendarPlan.endOfNextMonth(java.time.LocalDate.of(2026, 12, 23)));
+        assertEquals(java.time.LocalDate.of(2027, 2, 28), CalendarPlan.endOfNextMonth(java.time.LocalDate.of(2027, 1, 31)));
+    }
+
+    @Test
+    public void startOnly_appliesToEveryRepeatOfTheSameEvent() {
+        List<CalendarPlan.Event> ev = Arrays.asList(
+                new CalendarPlan.Event(at(12, 10), "昼休憩", CalendarPlan.key(7, at(12, 10))),
+                new CalendarPlan.Event(at(12, 10) + 86_400_000L, "昼休憩", CalendarPlan.key(7, at(12, 10) + 86_400_000L)));
+        java.util.Set<String> only = new HashSet<>(Collections.singletonList("7"));  // 前の版の番号の記録
+        long nextDayPre = at(12, 0) + 86_400_000L;
+        assertEquals(0, CalendarPlan.due(ev, nextDayPre - MIN, nextDayPre, JST, only).size());
+        assertEquals("7", CalendarPlan.seriesKey(CalendarPlan.key(7, 123)));
+    }
+
+    @Test
+    public void startOnly_sameTitleSharesSettingAcrossSeparateEvents() {
+        CalendarPlan.Event dec = new CalendarPlan.Event(at(12, 10), "昼休憩", CalendarPlan.key(1432, at(12, 10)));
+        CalendarPlan.Event jan = new CalendarPlan.Event(at(12, 10) + 86_400_000L, "昼休憩",
+                CalendarPlan.key(1772, at(12, 10) + 86_400_000L));
+        CalendarPlan.Event other = new CalendarPlan.Event(at(13, 0), "会議", CalendarPlan.key(5, at(13, 0)));
+        java.util.Set<String> only = new HashSet<>(Collections.singletonList(CalendarPlan.titleKey(dec)));
+        assertEquals(true, CalendarPlan.isStartOnly(jan, only));
+        assertEquals(false, CalendarPlan.isStartOnly(other, only));
+    }
 }

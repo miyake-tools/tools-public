@@ -106,8 +106,13 @@ public class MainActivity extends AppCompatActivity {
         };
         alarmMinutes.setOnEditorActionListener(done);
         alarmText.setOnEditorActionListener(done);
-        findViewById(R.id.test_speak).setOnClickListener(
-                v -> SpeakService.speak(this, "▶ テスト", getString(R.string.test_text)));
+        findViewById(R.id.test_speak).setOnClickListener(v -> {
+            // 予定タブで予定を選んでいれば、その予定を読む言葉で試す
+            if (Store.tab(this) == TAB_CALENDAR && calendarPanel.speakSelected()) {
+                return;
+            }
+            SpeakService.speak(this, "▶ テスト", getString(R.string.test_text));
+        });
         buildQuickButtons();
         setupVolume();
         setupSilent();

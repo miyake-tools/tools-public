@@ -1,5 +1,13 @@
 # -*- coding: utf-8 -*-
 """
+myPaint  v2.0.2  2026/12/24_03:37:51
+  - スマホからコピーした写真を貼り付けると、横向き（90°回った向き）で貼られていた
+    不具合を直した。スマホからのコピーは写真のファイルも一緒に届き、そのファイルは
+    横向きのまま保存して「回して表示する」という向きの情報（Exif の Orientation）を
+    付けている。これまで向きの情報を見ずに開いていたため、情報どおりに回してから
+    取り込むようにした（_open_image_upright()。貼り付け・画像の追加貼り付け・
+    Snipping Tool の取り込みの3か所で使う）。
+
 myPaint  v2.0.1  2026/12/19_16:36:12
   - テキスト入力ダイアログを開いたとき、入力欄にフォーカスが当たらず、
     クリックしないと文字を打てなかった不具合を直した。CTkToplevel は開いた直後
@@ -304,7 +312,22 @@ import customtkinter as ctk
 #   ※ PIL 等のインポート失敗時のエラーダイアログ（下記）でも APP_BASENAME を
 #     タイトルに使えるよう、PIL の import より前でこのブロックを解決しておく。
 # ---------------------------------------------------------------------------
-APP_VERSION = "2.0.1"
+APP_VERSION = "2.0.2"
+
+def _open_image_upright(path):
+    """画像ファイルを開き、写真の向きの情報（Exif の Orientation）どおりに回した画像を返す。
+
+    スマホの写真は、横向きのまま保存して「90°回して表示する」という情報だけを
+    付けていることが多い。そのまま開くと横向きになるため、情報に従って回す。
+    開けないファイルなら None を返す。
+    """
+    try:
+        with Image.open(path) as im:
+            im.load()
+            return ImageOps.exif_transpose(im)
+    except Exception:
+        return None
+
 
 if getattr(sys, "frozen", False):
     # exe化されている場合 (PyInstaller等) は exe と同じフォルダを基準にする
@@ -347,7 +370,7 @@ TOOL_LABELS = {
 }
 
 try:
-    from PIL import Image, ImageDraw, ImageGrab, ImageTk, ImageFont
+    from PIL import Image, ImageDraw, ImageGrab, ImageTk, ImageFont, ImageOps
 except ImportError:
     # Pillow の自動インストールに失敗した場合は、その旨を伝えて終了する
     try:
@@ -2993,10 +3016,7 @@ class ScreenAnnotatorApp:
         if isinstance(data, Image.Image):
             img = data
         elif isinstance(data, list) and data:
-            try:
-                img = Image.open(data[0])
-            except Exception:
-                img = None
+            img = _open_image_upright(data[0])
 
         if img is None:
             messagebox.showinfo(WINDOW_TITLE, "クリップボードに画像がありません。")
@@ -3466,10 +3486,7 @@ class ScreenAnnotatorApp:
         if isinstance(data, Image.Image):
             img = data
         elif isinstance(data, list) and data:
-            try:
-                img = Image.open(data[0])
-            except Exception:
-                img = None
+            img = _open_image_upright(data[0])
 
         if img is None:
             if not from_watcher:
@@ -3512,10 +3529,7 @@ class ScreenAnnotatorApp:
         if isinstance(data, Image.Image):
             img = data
         elif isinstance(data, list) and data:
-            try:
-                img = Image.open(data[0])
-            except Exception:
-                img = None
+            img = _open_image_upright(data[0])
 
         if img is None:
             # クリップボードに画像が無い場合は何もアクションを起こさない
