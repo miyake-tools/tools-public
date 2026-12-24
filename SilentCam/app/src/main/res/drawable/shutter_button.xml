@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 白い輪の中に白い丸。押している間は少し暗くする -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <layer-list>
+            <item><shape android:shape="oval"><stroke android:width="5dp" android:color="#FFFFFF" /></shape></item>
+            <item android:bottom="10dp" android:left="10dp" android:right="10dp" android:top="10dp">
+                <shape android:shape="oval"><solid android:color="#BBBBBB" /></shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+            <item><shape android:shape="oval"><stroke android:width="5dp" android:color="#FFFFFF" /></shape></item>
+            <item android:bottom="10dp" android:left="10dp" android:right="10dp" android:top="10dp">
+                <shape android:shape="oval"><solid android:color="#FFFFFF" /></shape>
+            </item>
+        </layer-list>
+    </item>
+</selector>

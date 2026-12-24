@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SilentCam</string>
+    <string name="shutter">撮影</string>
+    <string name="switch_camera">カメラ切り替え</string>
+    <string name="zoom_in">ズームイン</string>
+    <string name="zoom_out">ズームアウト</string>
+    <string name="zoom_reset">倍率を1倍に戻す</string>
+    <string name="last_photo">最後に撮った写真</string>
+    <string name="need_camera">カメラの許可がないと撮影できません。設定 → アプリ → SilentCam → 権限 で「カメラ」を許可してください。</string>
+    <string name="camera_error">カメラを起動できませんでした</string>
+    <string name="save_error">保存できませんでした</string>
+    <string name="no_viewer">写真を開けるアプリが見つかりません</string>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- アプリアイコン：白いカメラに赤い斜線（SilentShutter と同じ絵柄） -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M40,38h28l3,6h7a4,4 0,0 1,4 4v22a4,4 0,0 1,-4 4H30a4,4 0,0 1,-4 -4V48a4,4 0,0 1,4 -4h7z" />
+    <path android:fillColor="#1F6AA5"
+        android:pathData="M54,47a11,11 0,1 0,0.01 0z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M54,52a6,6 0,1 0,0.01 0z" />
+    <path android:strokeColor="#1F6AA5" android:strokeWidth="8"
+        android:strokeLineCap="round" android:pathData="M32,32L76,76" />
+    <path android:strokeColor="#E53935" android:strokeWidth="5"
+        android:strokeLineCap="round" android:pathData="M32,32L76,76" />
+</vector>

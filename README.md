@@ -1,6 +1,6 @@
 # tools-public
 
-Windows で使う、自作の小さなツール集です（Python / tkinter・バッチ・PowerShell・Firefox アドイン）。Android のアプリ（TalkClock）も入っています。
+Windows で使う、自作の小さなツール集です（Python / tkinter・バッチ・PowerShell・Firefox アドイン）。Android のアプリ（TalkClock・SilentCam）も入っています。
 
 ## 使い方
 
@@ -36,7 +36,7 @@ Python のツールは、exe も用意しています。Python を入れなく�
 ツールごとに 1 つのフォルダです。各ツールの説明と変更の履歴は、ファイルの先頭に書いてあります。
 
 - Python のツール：BarcodeMaker、BarcodeReader、Calendar、ClipHistory、DBcnv、Finder、FolderSync、FolderZip、icoMaker、KabuChk、Launcher、MotionX、mp3editor、mp3maker、myPaint、NewerCopy、Open_PDF、PcSoundRec、pdf_converter、Pic2Video、PicLite、PicOne、PromptMaker、py2exe、Rename、Set_Artist_Folder、Sinjuku、TaskManager、TaskSchd、TODAY、VideoDownload、VideoEditor、VideoMerger、Watch、YafuokuChk
-- Android のアプリ：TalkClock（時報・アラーム・Google カレンダーの予定を声で読み上げる。下の「Android のアプリ」を参照）
+- Android のアプリ：TalkClock（時報・アラーム・Google カレンダーの予定を声で読み上げる）、SilentCam（シャッター音の鳴らないカメラ）。下の「Android のアプリ」を参照
 - バッチ・PowerShell：CLAUDE_MOBILE、GitHubSync、PATH_COPY、PATH_GET、Reset_vdh_Chrome、Reset_vdh_Edge、Reset_vdh_FireFox、ゴミ箱を空にする、アイコンキャッシュを削除
 - 表（Excel）：和暦西暦早見表（1926〜2026年の西暦・和暦・干支・今年の年齢）
 - Excel アドイン：takatuki（`takatuki.xlam`。Excel の［オプション］→［アドイン］で登録して使う）
@@ -59,6 +59,20 @@ Python のツールは、exe も用意しています。Python を入れなく�
    Galaxy で「自動ブロッカー」が ON のときは入れられないので、入れる間だけ OFF にします（入れたら ON に戻します）。
 
 `TalkClock.apk` はテスト用の署名（debug 署名）です。コードから作るときは、Android SDK と JDK 17 を用意して、`TalkClock` フォルダで `gradle assembleDebug` を実行します。
+
+## Android のアプリ（SilentCam）
+
+シャッター音を鳴らさずに写真を撮るカメラアプリです（Android 10 以降）。
+
+- 撮影：丸いボタンか、音量ボタン（上・下）で撮ります。撮った瞬間は光らせず、画面が一瞬薄暗くなります。
+- ズーム：2本指で広げる・つまむ、または右側の［＋］［－］ボタン（長押しで連続）。［1x］で1倍に戻ります。
+- タップした所にピントを合わせます。前後のカメラを切り替えられます。
+- 向き：横に構えて撮ると横向きで保存します。書類を真上から撮るときなど、下に向けているときは向きを変えません。
+- 写真は `Pictures/SilentCam` に保存し、ギャラリーの「SilentCam」アルバムに出ます。ネットにはつなぎません。
+
+入れ方は TalkClock と同じです（［Releases］の［Assets］から `SilentCam.apk` をダウンロードして開く）。`SilentCam.apk` もテスト用の署名（debug 署名）です。コードから作るときは `SilentCam` フォルダで `gradle assembleDebug` を実行します。
+
+周りの人の許可なく撮影しないでください。撮影が禁止されている場所では使わないでください。
 
 ## ライセンス
 
