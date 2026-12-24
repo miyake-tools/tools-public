@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KabuMobile</string>
+    <string name="add">＋ 銘柄を追加</string>
+    <string name="add_title">銘柄を追加</string>
+    <string name="query_hint">コード・会社名（例：7203、トヨタ、AAPL、samsung）</string>
+    <string name="search_hint_long">会社名（トヨタ・アンソロピック・サムスン など、日本語でも英語でも）か、コード（7203・AAPL・005930）で探せます。</string>
+    <string name="fx_note">元の値段 %1$s（1%2$s＝%3$s円で円にしています。グラフも今の為替で計算）</string>
+    <string name="no_hits">見つかりませんでした。英語の名前やコードでも試してください。</string>
+    <string name="add_by_code">コードで追加</string>
+    <string name="close">閉じる</string>
+    <string name="searching">探しています…</string>
+    <string name="checking">確かめています…</string>
+    <string name="bad_code">コードの形が違います（例：7203、AAPL、005930）</string>
+    <string name="empty_all">お気に入りはまだありません。\n下の「＋ 銘柄を追加」から登録してください。</string>
+    <string name="empty_tab">このタブの銘柄はありません。</string>
+    <string name="updating">更新しています…</string>
+    <string name="updated_at">%1$s 更新　（下に引くと更新・開いている間は1分ごとに自動更新）</string>
+    <string name="updated_with_errors">%1$s 更新　%2$d / %3$d 件は取れませんでした</string>
+    <string name="confirm_delete">「%1$s」をお気に入りから消しますか？</string>
+    <string name="delete">消す</string>
+    <string name="cancel">キャンセル</string>
+    <string name="loading">読み込み中…</string>
+    <string name="stats">高値 %1$s　安値 %2$s\n前日終値 %3$s　出来高 %4$s\n52週高値 %5$s　52週安値 %6$s\n%7$s 時点（無料のデータのため 15〜20分ほど遅れることがあります）</string>
+    <string name="open_web">Yahoo!ファイナンスで開く</string>
+    <string name="no_browser">ブラウザが見つかりません</string>
+    <string name="tip">長押しで並べ替え（「すべて」のタブ）・左右にはらうと削除</string>
+</resources>

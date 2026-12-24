@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ClipHistoryMobile</string>
+    <string name="tile_label">クリップ保存</string>
+    <string name="search_hint">履歴を探す</string>
+    <string name="how_to">コピーしたら、画面の上から下にスワイプして「クリップ保存」を押すと残ります。押すとコピー、✏（または長押し）で編集、📌 でピン留め、左右にはらうと削除。</string>
+    <string name="save_now">📋 いまのコピーを保存</string>
+    <string name="add_tile">＋ クイック設定にボタンを追加</string>
+    <string name="clear">ピン留め以外を消す</string>
+    <string name="count">全 %1$d 件（📌 %2$d 件）</string>
+    <string name="empty_all">まだ履歴がありません。\n何かコピーしてから「クリップ保存」ボタンを押してください。</string>
+    <string name="empty_search">見つかりませんでした。</string>
+    <string name="saved">保存しました：%1$s</string>
+    <string name="copied">コピーしました：%1$s</string>
+    <string name="clipboard_empty">クリップボードが空です。</string>
+    <string name="clipboard_not_text">文字ではないので保存しませんでした。</string>
+    <string name="clipboard_sensitive">パスワードなど、見せない印の付いたコピーなので保存しませんでした。</string>
+    <string name="confirm_delete">「%1$s」を消しますか？</string>
+    <string name="confirm_clear">ピン留めしていない履歴をすべて消しますか？（📌 の付いたものは残ります）</string>
+    <string name="delete">消す</string>
+    <string name="cancel">キャンセル</string>
+    <string name="tile_added">クイック設定に「クリップ保存」ボタンがあります。</string>
+    <string name="tile_manual">画面の上から下にスワイプ →「✏（編集）」→「クリップ保存」を並びに入れてください。</string>
+    <string name="edit">編集</string>
+    <string name="edit_title">履歴を編集</string>
+    <string name="edit_title_pinned">ピン留めを編集</string>
+    <string name="edit_save">💾 保存</string>
+    <string name="edit_empty">内容が空です。</string>
+    <string name="edited">✏ 履歴を更新しました</string>
+    <string name="edited_pinned">✏ ピン留めを更新しました</string>
+</resources>

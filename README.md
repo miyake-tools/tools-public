@@ -1,6 +1,6 @@
 # tools-public
 
-Windows で使う、自作の小さなツール集です（Python / tkinter・バッチ・PowerShell・Firefox アドイン）。Android のアプリ（TalkClock・SilentCam）も入っています。
+Windows で使う、自作の小さなツール集です（Python / tkinter・バッチ・PowerShell・Firefox アドイン）。Android のアプリ（TalkClock・SilentCam・ClipHistoryMobile・KabuMobile）も入っています。
 
 ## 使い方
 
@@ -35,8 +35,8 @@ Python のツールは、exe も用意しています。Python を入れなく�
 
 ツールごとに 1 つのフォルダです。各ツールの説明と変更の履歴は、ファイルの先頭に書いてあります。
 
-- Python のツール：BarcodeMaker、BarcodeReader、Calendar、ClipHistory、DBcnv、Finder、FolderSync、FolderZip、icoMaker、KabuChk、Launcher、MotionX、mp3editor、mp3maker、myPaint、NewerCopy、Open_PDF、PcSoundRec、pdf_converter、Pic2Video、PicLite、PicOne、PromptMaker、py2exe、Rename、Set_Artist_Folder、Sinjuku、TaskManager、TaskSchd、TODAY、VideoDownload、VideoEditor、VideoMerger、Watch、YafuokuChk
-- Android のアプリ：TalkClock（時報・アラーム・Google カレンダーの予定を声で読み上げる）、SilentCam（シャッター音の鳴らないカメラ）。下の「Android のアプリ」を参照
+- Python のツール：BarcodeMaker、BarcodeReader、Calendar、ClipHistory、DBcnv、Finder、FolderSync、FolderZip、icoMaker、KabuChk、Launcher、MotionX、mp3editor、mp3maker、myPaint、NewerCopy、Open_PDF、PcSoundRec、pdf_converter、Pic2Video、PicLite、PicOne、PromptMaker、py2exe、Rename、Set_Artist_Folder、SilentShutter、Sinjuku、TaskManager、TaskSchd、TODAY、VideoDownload、VideoEditor、VideoMerger、Watch、YafuokuChk
+- Android のアプリ：TalkClock（時報・アラーム・Google カレンダーの予定を声で読み上げる）、SilentCam（シャッター音の鳴らないカメラ）、ClipHistoryMobile（コピーした文字の履歴）、KabuMobile（株価を見る）。下の「Android のアプリ」を参照
 - バッチ・PowerShell：CLAUDE_MOBILE、GitHubSync、PATH_COPY、PATH_GET、Reset_vdh_Chrome、Reset_vdh_Edge、Reset_vdh_FireFox、ゴミ箱を空にする、アイコンキャッシュを削除
 - 表（Excel）：和暦西暦早見表（1926〜2026年の西暦・和暦・干支・今年の年齢）
 - Excel アドイン：takatuki（`takatuki.xlam`。Excel の［オプション］→［アドイン］で登録して使う）
@@ -71,6 +71,38 @@ Python のツールは、exe も用意しています。Python を入れなく�
 - 写真は `Pictures/SilentCam` に保存し、ギャラリーの「SilentCam」アルバムに出ます。ネットにはつなぎません。
 
 入れ方は TalkClock と同じです（［Releases］の［Assets］から `SilentCam.apk` をダウンロードして開く）。`SilentCam.apk` もテスト用の署名（debug 署名）です。コードから作るときは `SilentCam` フォルダで `gradle assembleDebug` を実行します。
+
+周りの人の許可なく撮影しないでください。撮影が禁止されている場所では使わないでください。
+
+## Android のアプリ（ClipHistoryMobile）
+
+コピーした文字を、履歴として残しておくアプリです（Android 10 以降）。
+
+- 保存：コピーしたあと、画面の上から下にスワイプして、クイック設定の「クリップ保存」ボタンを押すと残ります。アプリの［📋 いまのコピーを保存］でも残せます。
+- 使う：履歴を押すとコピーします。✏（または長押し）で編集、📌 でピン留め、左右にはらうと削除します。
+- 探す：上の欄に文字を入れると、履歴をしぼりこみます。
+- パスワードなど「見せない」印の付いたコピーは保存しません。ネットにはつなぎません。
+
+入れ方は TalkClock と同じです（［Releases］の［Assets］から `ClipHistoryMobile.apk` をダウンロードして開く）。テスト用の署名（debug 署名）です。コードから作るときは `ClipHistoryMobile` フォルダで `gradle assembleDebug` を実行します。
+
+## Android のアプリ（KabuMobile）
+
+お気に入りの銘柄の株価を見るアプリです（Android 10 以降）。
+
+- 追加：［＋ 銘柄を追加］で、会社名（日本語・英語）かコード（7203・AAPL・005930 など）で探して登録します。日本・アメリカ・韓国の株に対応しています。
+- 一覧：開いている間は 1 分ごとに自動で更新します。下に引くとすぐ更新します。長押しで並べ替え、左右にはらうと削除します。
+- 外国の株は、今の為替で円にした値段も出します。銘柄を押すとグラフを出します。
+- 値段は Yahoo!ファイナンスの無料のデータを使うため、15〜20 分ほど遅れることがあります。
+
+入れ方は TalkClock と同じです（［Releases］の［Assets］から `KabuMobile.apk` をダウンロードして開く）。テスト用の署名（debug 署名）です。コードから作るときは `KabuMobile` フォルダで `gradle assembleDebug` を実行します。
+
+## SilentShutter（Windows のツール）
+
+USB でつないだ Galaxy（日本版）の標準カメラの「強制シャッター音」を、オフにする／元に戻すツールです。
+
+- スマホの「USB デバッグ」を ON にしてつなぎ、`SilentShutter.pyw` を起動してボタンを押します。
+- ADB（Google の platform-tools）が無いときは、ボタン 1 つでツールのフォルダにダウンロードします（この中には入れていません）。
+- オフにしたあと、スマホをマナーモード（または音量 0）にすると、シャッター音が鳴らなくなります。
 
 周りの人の許可なく撮影しないでください。撮影が禁止されている場所では使わないでください。
 

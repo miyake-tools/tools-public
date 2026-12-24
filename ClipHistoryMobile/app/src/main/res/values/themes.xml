@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Base.Theme.ClipHistoryMobile" parent="Theme.AppCompat.Light.DarkActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorPrimaryDark">@color/accent</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@color/bg</item>
+    </style>
+
+    <!-- Android 15 以降は values-v35 で上書き -->
+    <style name="Theme.ClipHistoryMobile" parent="Base.Theme.ClipHistoryMobile" />
+
+    <!-- 見えない画面（クリップボードを読むためだけに一瞬開く） -->
+    <style name="Theme.ClipHistoryMobile.Invisible" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+</resources>

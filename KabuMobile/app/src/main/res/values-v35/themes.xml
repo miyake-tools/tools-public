@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 画面の端までの表示（edge-to-edge）をやめ、上のバーと下のボタンに重ならないようにする -->
+    <style name="Theme.KabuMobile" parent="Base.Theme.KabuMobile">
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
+</resources>
