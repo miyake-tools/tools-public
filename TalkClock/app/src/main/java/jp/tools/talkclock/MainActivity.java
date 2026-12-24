@@ -9,6 +9,9 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
+import android.graphics.Color;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -21,11 +24,14 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.content.ContextCompat;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
@@ -36,6 +42,9 @@ public class MainActivity extends AppCompatActivity {
     private static final int[] QUICK_MINUTES = {3, 5, 10, 15, 30, 60};
     private static final int MAX_MINUTES = 1440;
     private static final long TICK_MS = 1_000;
+    private static final float CLOCK_SP = 16f;
+    private final SimpleDateFormat clockFormat = new SimpleDateFormat("yyyy/MM/dd (E) HH:mm:ss", Locale.JAPAN);
+    private TextView clock;
 
     private Button tabChime;
     private Button tabAlarm;
@@ -60,6 +69,7 @@ public class MainActivity extends AppCompatActivity {
         @Override
         public void run() {
             updateCountdowns();
+            updateClock();
             handler.postDelayed(this, TICK_MS);
         }
     };
@@ -75,6 +85,7 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+        setupClock();
         tabChime = findViewById(R.id.tab_chime);
         tabAlarm = findViewById(R.id.tab_alarm);
         tabCalendar = findViewById(R.id.tab_calendar);
@@ -113,6 +124,7 @@ public class MainActivity extends AppCompatActivity {
             }
             SpeakService.speak(this, "▶ テスト", getString(R.string.test_text));
         });
+        findViewById(R.id.stop_speak).setOnClickListener(v -> SpeakService.stop(this));
         buildQuickButtons();
         setupVolume();
         setupSilent();
@@ -122,6 +134,28 @@ public class MainActivity extends AppCompatActivity {
         selectTab(Store.tab(this));
         askNotificationPermission();
         probeTts();
+    }
+
+    /** タイトルバーの右側に、いまの日時「2026/11/24 (木) 18:56:33」を出す（1秒ごとに更新）。 */
+    private void setupClock() {
+        ActionBar bar = getSupportActionBar();
+        if (bar == null) {
+            return;
+        }
+        clock = new TextView(this);
+        clock.setTextColor(Color.WHITE);
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_SP, CLOCK_SP);
+        clock.setMaxLines(1);
+        bar.setCustomView(clock, new ActionBar.LayoutParams(ActionBar.LayoutParams.WRAP_CONTENT,
+                ActionBar.LayoutParams.WRAP_CONTENT, Gravity.END | Gravity.CENTER_VERTICAL));
+        bar.setDisplayShowCustomEnabled(true);
+        updateClock();
+    }
+
+    private void updateClock() {
+        if (clock != null) {
+            clock.setText(clockFormat.format(new Date()));
+        }
     }
 
     @Override

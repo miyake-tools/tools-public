@@ -77,6 +77,15 @@ public class SpeakService extends Service {
         ContextCompat.startForegroundService(ctx, i);
     }
 
+    /** 読み上げ中・待ち中の言葉をすべて止める（「停止」ボタン）。動いていなければ何もしない。 */
+    static void stop(Context ctx) {
+        if (!running) {
+            return;
+        }
+        ctx.startService(new Intent(ctx, SpeakService.class).setAction(ACTION_STOP));
+    }
+
+    private static final String ACTION_STOP = "jp.tools.talkclock.STOP";
     private static volatile boolean running;
 
     /** 読み上げ中でなければ、前回の取り残し通知（スワイプで消せない）を消す */
@@ -98,6 +107,10 @@ public class SpeakService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
+            stopNow();
+            return START_NOT_STICKY;
+        }
         String title = intent != null ? intent.getStringExtra(EXTRA_TITLE) : null;
         String text = intent != null ? intent.getStringExtra(EXTRA_TEXT) : null;
         Notification n = buildNotification(this, title != null ? title : getString(R.string.app_name),
@@ -163,6 +176,18 @@ public class SpeakService extends Service {
             params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Store.volume(this) / 100f);
             tts.speak(text, TextToSpeech.QUEUE_ADD, params, "talk-" + System.nanoTime());
         }, SPEAK_DELAY_MS);
+    }
+
+    private void stopNow() {
+        queue.clear();
+        speaking = false;
+        if (tts != null) {
+            tts.stop();
+        }
+        if (tone != null) {
+            tone.stopTone();
+        }
+        finish();
     }
 
     private void onUtteranceEnd() {

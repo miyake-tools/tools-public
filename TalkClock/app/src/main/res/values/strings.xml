@@ -11,6 +11,7 @@
     <string name="alarm_text_hint">読み上げる言葉（空なら「○分たちました」）</string>
     <string name="set_alarm">⏰ アラームをセット</string>
     <string name="test">▶ 試す</string>
+    <string name="stop">■ 停止</string>
     <string name="no_chimes">時報はまだありません。\n下の「＋ 時報を追加」から登録してください。</string>
     <string name="no_alarms">セット中のアラームはありません。</string>
     <string name="chime_text_hint">読み上げる言葉（空なら「12時30分です」）</string>

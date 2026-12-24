@@ -72,7 +72,18 @@ final class ChimeDialog {
         listen.setText(R.string.listen);
         listen.setOnClickListener(v -> SpeakService.speak(activity, "▶ 試し",
                 textOrDefault(text, picker)));
-        body.addView(listen);
+        Button stop = new Button(activity);
+        stop.setText(R.string.stop);
+        stop.setOnClickListener(v -> SpeakService.stop(activity));
+        // 「試しに聞く」の右に「停止」を並べる
+        LinearLayout listenRow = new LinearLayout(activity);
+        listenRow.setOrientation(LinearLayout.HORIZONTAL);
+        listenRow.addView(listen, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 2f));
+        LinearLayout.LayoutParams stopParams =
+                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        stopParams.setMarginStart(dp(6));
+        listenRow.addView(stop, stopParams);
+        body.addView(listenRow);
 
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(body);

@@ -222,9 +222,11 @@ final class CalendarPanel {
 
         void dayHeader(LocalDate d, LocalDate today) {
             String date = dayFormat.format(Date.from(d.atStartOfDay(tz.toZoneId()).toInstant()));
-            String rel = d.equals(today) ? "　今日" : (d.equals(today.plusDays(1)) ? "　明日" : "");
-            pendingHeader = date + rel;
-            currentDate = cardDate.format(Date.from(d.atStartOfDay(tz.toZoneId()).toInstant()));
+            String rel = d.equals(today) ? "本日" : (d.equals(today.plusDays(1)) ? "明日" : "");
+            pendingHeader = rel.isEmpty() ? date : date + "　" + rel;
+            // 本日・明日のカードだけ、先頭に「本日」「明日」を付ける（3日後などは付けない）
+            String full = cardDate.format(Date.from(d.atStartOfDay(tz.toZoneId()).toInstant()));
+            currentDate = rel.isEmpty() ? full : rel + "　" + full;
         }
 
         void allDay(CalendarPlan.Event e) {
